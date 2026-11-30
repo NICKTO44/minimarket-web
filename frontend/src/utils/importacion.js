@@ -34,6 +34,7 @@ export const CAMPOS_FICHA = [
 /** Lubricentro: ficha del repuesto (módulo "Ficha del repuesto"). */
 export const CAMPOS_REPUESTO = [
   { valor: 'marca_repuesto', label: 'Marca del repuesto', repuesto: true },
+  { valor: 'medida_repuesto', label: 'Medida (no sale en la boleta)', repuesto: true },
   { valor: 'numero_parte', label: 'N.° de parte / código del fabricante', repuesto: true },
   { valor: 'codigos_alternos', label: 'Códigos alternos (equivalencias)', repuesto: true },
   { valor: 'ubicacion', label: 'Ubicación en el almacén', repuesto: true },
@@ -93,6 +94,9 @@ const NOMBRES = {
   precio_compra: ['preciocompra', 'preciodecompra', 'pcompra', 'costo', 'costounitario', 'preciocosto', 'preciodecosto', 'coste', 'compra', 'pc'],
   stock: ['stock', 'cantidad', 'cant', 'existencia', 'existencias', 'saldo', 'inventario', 'stockactual', 'disponible', 'qty', 'unidadesdisponibles'],
   categoria: ['categoria', 'categorias', 'familia', 'linea', 'rubro', 'grupo', 'clase', 'seccion', 'departamento', 'tipo'],
+  // Repuestos (solo con la ficha del repuesto): "Medida" es la del repuesto
+  // ("14x13.5x200"), no la unidad. En otro rubro sigue siendo la unidad.
+  medida_repuesto: ['medida', 'medidas', 'dimension', 'dimensiones', 'tamano', 'medidarepuesto', 'medidadelrepuesto'],
   unidad: ['unidad', 'unidadmedida', 'unidaddemedida', 'um', 'umedida', 'und', 'medida', 'unidadventa'],
   stock_minimo: ['stockminimo', 'minimo', 'stockmin', 'stockalerta', 'alerta'],
   lote: ['lote', 'numerolote', 'numerodelote', 'nrolote', 'nrodelote', 'nlote', 'numlote', 'lotes', 'lot', 'batch'],
@@ -362,6 +366,7 @@ function repuestoDeFila(fila, texto, columna) {
   if (CAMPOS_REPUESTO.some((c) => columna[c.valor] !== undefined)) {
     salida.repuesto = {
       marca: texto(fila, 'marca_repuesto') || null,
+      medida: texto(fila, 'medida_repuesto') || null,
       numero_parte: texto(fila, 'numero_parte') || null,
       codigos_alternos: texto(fila, 'codigos_alternos') || null,
       ubicacion: texto(fila, 'ubicacion') || null,

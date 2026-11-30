@@ -11,6 +11,7 @@ export function titulosRepuestos({ tresPrecios = false, equivalentes = false, ex
     'Nombre',
     'Aplicación',
     'Marca',
+    'Medida',
     'N.° de parte',
     'Categoría',
     'Unidad',
@@ -30,7 +31,7 @@ export function titulosRepuestos({ tresPrecios = false, equivalentes = false, ex
 /** Anchos de columna (en caracteres) para los mismos títulos. */
 export function anchosRepuestos({ tresPrecios = false, equivalentes = false, extras = {} } = {}) {
   return [
-    14, 42, 38, 16, 16, 22, 10, 16, ...(tresPrecios ? [18, 17, 20] : [15]), 9, 13,
+    14, 42, 38, 16, 16, 16, 22, 10, 16, ...(tresPrecios ? [18, 17, 20] : [15]), 9, 13,
     ...(extras.ubicacion ? [16] : []),
     ...(extras.garantia ? [15] : []),
     ...(extras.alternos ? [30] : []),
@@ -68,6 +69,7 @@ export function filaRepuesto(p, { ficha, extra, tresPrecios = false, equivalente
     p.nombre,
     p.descripcion || '',
     ficha?.marca || '',
+    ficha?.medida || '',
     ficha?.numero_parte || '',
     p.categoria_nombre || '',
     etiquetaUnidad(p.unidad_medida),

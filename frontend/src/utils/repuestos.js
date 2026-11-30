@@ -51,15 +51,23 @@ export function indiceCodigos(fichas) {
 export function fichaRepuestoCoincide(ficha, consultaPlana) {
   if (!ficha || !consultaPlana) return false;
   if (textoPlano(ficha.marca).includes(consultaPlana) || textoPlano(ficha.ubicacion).includes(consultaPlana)) return true;
+  // Medida ("14x13.5x200"): también sin espacios ("14 x 13.5" la encuentra).
+  const medida = textoPlano(ficha.medida).replace(/\s+/g, '');
+  if (medida && medida.includes(consultaPlana.replace(/\s+/g, ''))) return true;
   const clave = claveCodigo(consultaPlana);
   if (clave.length < 2) return false;
   return clavesDeFicha(ficha).some((c) => c.includes(clave));
 }
 
-/** "Bosch · N.° 0986AF1042 · Estante 3" */
+/** "Bosch · 📏 14x13.5x200 · N.° 0986AF1042 · Estante 3" (solo en pantalla, no en comprobantes) */
 export function resumenRepuesto(ficha) {
   if (!ficha) return '';
-  return [ficha.marca, ficha.numero_parte ? `N.° ${ficha.numero_parte}` : null, ficha.ubicacion ? `📍 ${ficha.ubicacion}` : null]
+  return [
+    ficha.marca,
+    ficha.medida ? `📏 ${ficha.medida}` : null,
+    ficha.numero_parte ? `N.° ${ficha.numero_parte}` : null,
+    ficha.ubicacion ? `📍 ${ficha.ubicacion}` : null,
+  ]
     .filter(Boolean)
     .join(' · ');
 }
@@ -105,6 +113,7 @@ export function equivalentesDe(productoId, fichas, productos, disponible = (p) =
 
 export const FICHA_REPUESTO_VACIA = {
   marca: '',
+  medida: '',
   numero_parte: '',
   ubicacion: '',
   garantia_dias: '',
@@ -116,6 +125,7 @@ export function repuestoAFormulario(ficha) {
   if (!ficha) return { ...FICHA_REPUESTO_VACIA };
   return {
     marca: ficha.marca || '',
+    medida: ficha.medida || '',
     numero_parte: ficha.numero_parte || '',
     ubicacion: ficha.ubicacion || '',
     garantia_dias: ficha.garantia_dias ? String(ficha.garantia_dias) : '',
@@ -147,6 +157,7 @@ export function formularioARepuesto(campos) {
   }
   const ficha = {
     marca: campos.marca.trim() || null,
+    medida: (campos.medida || '').trim() || null,
     numero_parte: campos.numero_parte.trim().toUpperCase() || null,
     ubicacion: campos.ubicacion.trim() || null,
     garantia_dias: garantia || null,
@@ -158,7 +169,8 @@ export function formularioARepuesto(campos) {
   const malo = ficha.codigos.find((c) => claveCodigo(c.codigo).length < 2);
   if (malo) return { error: `El código alterno "${malo.codigo}" debe tener al menos 2 letras o números.` };
   if (ficha.codigos.length > 30) return { error: 'Máximo 30 códigos alternos por producto.' };
-  const vacia = !ficha.marca && !ficha.numero_parte && !ficha.ubicacion && !ficha.garantia_dias && ficha.codigos.length === 0;
+  const vacia =
+    !ficha.marca && !ficha.medida && !ficha.numero_parte && !ficha.ubicacion && !ficha.garantia_dias && ficha.codigos.length === 0;
   return vacia ? { quitar: true } : { ficha };
 }
 

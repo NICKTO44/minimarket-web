@@ -136,7 +136,7 @@ async fn ficha_del_repuesto_y_equivalencias() {
     let Json(f) = repuestos::guardar(
         Extension(t.clone()),
         Path(1001),
-        ficha(json!({"marca": " Wix ", "numero_parte": "51348", "ubicacion": "Estante 3", "garantia_dias": 90,
+        ficha(json!({"marca": " Wix ", "numero_parte": "51348", "ubicacion": "Estante 3", "garantia_dias": 90, "medida": " 14x13.5x200 ",
                      "codigos": [{"codigo": "ph-3614", "fabricante": "Fram"}, {"codigo": "W712/75"}]})),
     )
     .await
@@ -150,6 +150,8 @@ async fn ficha_del_repuesto_y_equivalencias() {
     let wix = todas.iter().find(|f| f.producto_id == Some(1001)).unwrap();
     assert_eq!(wix.codigos.len(), 2);
     assert_eq!(wix.garantia_dias, Some(90));
+    // La medida (migración 0075) se guarda limpia y vuelve en la lista.
+    assert_eq!(wix.medida.as_deref(), Some("14x13.5x200"));
     // La clave sin guiones permite encontrarlo por "PH3614".
     let clave = texto(&t, "SELECT codigo_clave FROM producto_codigos_alternos WHERE producto_id = 1001 ORDER BY id LIMIT 1").await;
     assert_eq!(clave, "PH3614");
@@ -200,7 +202,7 @@ async fn importar_con_ficha_y_compatibilidad() {
     let t = lubricentro("importar").await;
     let filas = json!({"filas": [
         {"fila": 2, "codigo": "FIL-NUEVO", "nombre": "Filtro de aire Hilux", "precio": 45, "stock": 3,
-         "repuesto": {"marca": "Bosch", "numero_parte": "17801-0C010", "codigos_alternos": "CA10171 (Fram)", "garantia": "3 meses"},
+         "repuesto": {"marca": "Bosch", "numero_parte": "17801-0C010", "codigos_alternos": "CA10171 (Fram)", "garantia": "3 meses", "medida": "38x58x10"},
          "compatible": "Toyota Hilux 2005-2015; Toyota Fortuner 2008"},
         {"fila": 3, "codigo": "FIL-WIX", "nombre": "Filtro de aceite Wix 51348", "precio": 26,
          "repuesto": {"marca": "Wix", "ubicacion": "Estante 1"}},
@@ -216,6 +218,8 @@ async fn importar_con_ficha_y_compatibilidad() {
     assert_eq!(marca, "Bosch");
     let garantia = entero(&t, &format!("SELECT garantia_dias FROM producto_repuesto WHERE producto_id = {}", id)).await;
     assert_eq!(garantia, 90);
+    let medida = texto(&t, &format!("SELECT medida FROM producto_repuesto WHERE producto_id = {}", id)).await;
+    assert_eq!(medida, "38x58x10");
     let compat = entero(&t, &format!("SELECT COUNT(*) FROM producto_compatibilidad WHERE producto_id = {}", id)).await;
     assert_eq!(compat, 2);
     let ubicacion = texto(&t, "SELECT ubicacion FROM producto_repuesto WHERE producto_id = 1001").await;

@@ -1289,6 +1289,10 @@ export default function Inventario({
                       {fichaLibro && libro.mapa.has(p.id) && (
                         <span className="inv-ficha-resumen">📖 {resumenLibro(libro.mapa.get(p.id))}</span>
                       )}
+                      {/* Repuestos: la medida (no sale en los comprobantes). */}
+                      {fichaRepuesto && repuestos.get(p.id)?.medida && (
+                        <span className="inv-ficha-resumen">📏 {repuestos.get(p.id).medida}</span>
+                      )}
                       {compatibilidad && compatibilidades.get(p.id)?.length > 0 && (
                         <span className="inv-ficha-resumen" title={compatibilidades.get(p.id).map(textoCompatibilidad).join('\n')}>
                           🚗 {textoCompatibilidad(compatibilidades.get(p.id)[0])}

@@ -110,6 +110,7 @@ function Tarjeta({ p, ficha, compat, precios, foto2 }) {
           {p.nombre}
           {ficha?.numero_parte && <span className="cat-parte"> {ficha.numero_parte}</span>}
         </p>
+        {ficha?.medida && <p className="cat-medida">📏 {ficha.medida}</p>}
         {aplicacion && <p className="cat-aplicacion">{aplicacion}</p>}
         {/* Los precios juntos y del mismo tamaño, cada uno con su color. */}
         <div className="cat-precios">
@@ -246,7 +247,7 @@ export default function Catalogo({ fichaRepuesto, compatibilidad, tresPrecios })
       m.set(
         p.id,
         textoPlano(
-          [p.nombre, p.codigo, p.descripcion, f?.marca, f?.numero_parte, f?.ubicacion, ...(compatibilidades.get(p.id) || []).map(textoCompatibilidad)]
+          [p.nombre, p.codigo, p.descripcion, f?.marca, f?.medida, f?.numero_parte, f?.ubicacion, ...(compatibilidades.get(p.id) || []).map(textoCompatibilidad)]
             .filter(Boolean)
             .join(' ')
         )

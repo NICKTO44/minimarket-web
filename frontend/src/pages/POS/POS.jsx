@@ -2527,6 +2527,7 @@ export default function POS({
               disponibleDe={(id) => disponibleDe(id)}
               preciosExtra={tresPrecios ? preciosExtra : null}
               marcaDe={(p) => (fichaRepuesto ? repuestos.get(p.id)?.marca : null)}
+              medidaDe={(p) => (fichaRepuesto ? repuestos.get(p.id)?.medida : null)}
               equivalenteDe={equivalenteDeTabla}
             />
             <VentaTabla

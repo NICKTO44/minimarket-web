@@ -1,6 +1,7 @@
 //! Módulo FICHA_REPUESTO (migración 0037): marca, n.° de parte, códigos
-//! alternos, ubicación en el almacén y garantía de un producto que es
-//! repuesto o lubricante. Pensado para el rubro Lubricentro / Repuestos;
+//! alternos, ubicación en el almacén, garantía y medida (0075) de un
+//! producto que es repuesto o lubricante. La medida se ve y se busca en el
+//! sistema pero no sale en los comprobantes. Pensado para el rubro Lubricentro / Repuestos;
 //! sirve a cualquier negocio que lo encienda.
 //!
 //! La ficha vive en sus propias tablas: un producto sin ficha es un producto
@@ -56,6 +57,10 @@ pub struct FichaRepuesto {
     pub garantia_dias: Option<i64>,
     #[serde(default)]
     pub codigos: Vec<CodigoAlterno>,
+    /// "14x13.5x200", "38x58x10", "4PK1200" (migración 0075). Solo se ve en
+    /// el sistema: no sale en boletas ni facturas.
+    #[serde(default)]
+    pub medida: Option<String>,
 }
 
 fn malo(texto: impl Into<String>) -> Fallo {
@@ -119,6 +124,7 @@ pub fn validar(f: FichaRepuesto) -> Result<FichaRepuesto, String> {
     let marca = texto(f.marca.as_deref(), 60, "Marca")?;
     let numero_parte = texto(f.numero_parte.as_deref(), 40, "N.° de parte")?.map(|p| p.to_uppercase());
     let ubicacion = texto(f.ubicacion.as_deref(), 60, "Ubicación")?;
+    let medida = texto(f.medida.as_deref(), 60, "Medida")?;
     let garantia_dias = match f.garantia_dias {
         None | Some(0) => None,
         Some(d) if (1..=MAX_GARANTIA_DIAS).contains(&d) => Some(d),
@@ -147,12 +153,17 @@ pub fn validar(f: FichaRepuesto) -> Result<FichaRepuesto, String> {
     if codigos.len() > MAX_CODIGOS {
         return Err(format!("Máximo {} códigos alternos por producto.", MAX_CODIGOS));
     }
-    Ok(FichaRepuesto { producto_id: None, marca, numero_parte, ubicacion, garantia_dias, codigos })
+    Ok(FichaRepuesto { producto_id: None, marca, numero_parte, ubicacion, garantia_dias, codigos, medida })
 }
 
 /// true si la ficha no dice nada (equivale a no tener ficha).
 pub fn vacia(f: &FichaRepuesto) -> bool {
-    f.marca.is_none() && f.numero_parte.is_none() && f.ubicacion.is_none() && f.garantia_dias.is_none() && f.codigos.is_empty()
+    f.marca.is_none()
+        && f.numero_parte.is_none()
+        && f.ubicacion.is_none()
+        && f.garantia_dias.is_none()
+        && f.codigos.is_empty()
+        && f.medida.is_none()
 }
 
 /// La ficha tal como viene de un archivo (importación desde Excel).
@@ -170,6 +181,9 @@ pub struct RepuestoImportado {
     /// "30", "30 días", "6 meses", "1 año".
     #[serde(default)]
     pub garantia: Option<String>,
+    /// "14x13.5x200".
+    #[serde(default)]
+    pub medida: Option<String>,
 }
 
 /// "30", "30 días", "6 meses", "1 año", "sin garantía" -> días. None si va
@@ -213,6 +227,7 @@ pub fn ficha_desde_importada(f: &RepuestoImportado) -> Result<Option<FichaRepues
         ubicacion: f.ubicacion.clone(),
         garantia_dias,
         codigos: codigos_desde_texto(f.codigos_alternos.as_deref().unwrap_or("")),
+        medida: f.medida.clone(),
     })?;
     Ok(if vacia(&ficha) { None } else { Some(ficha) })
 }
@@ -228,6 +243,7 @@ pub fn completar_con(nueva: FichaRepuesto, previa: &FichaRepuesto) -> FichaRepue
         ubicacion: nueva.ubicacion.or_else(|| previa.ubicacion.clone()),
         garantia_dias: nueva.garantia_dias.or(previa.garantia_dias),
         codigos: if nueva.codigos.is_empty() { previa.codigos.clone() } else { nueva.codigos },
+        medida: nueva.medida.or_else(|| previa.medida.clone()),
     }
 }
 
@@ -251,7 +267,7 @@ pub async fn guardar_en(conn: &libsql::Connection, fichas: &[(i64, FichaRepuesto
         if llenas.is_empty() {
             continue;
         }
-        const COLUMNAS: usize = 7;
+        const COLUMNAS: usize = 8;
         let mut marcas = Vec::with_capacity(llenas.len());
         let mut valores: Vec<libsql::Value> = Vec::with_capacity(llenas.len() * COLUMNAS);
         let txt = |v: &Option<String>| v.clone().map(libsql::Value::Text).unwrap_or(libsql::Value::Null);
@@ -266,16 +282,17 @@ pub async fn guardar_en(conn: &libsql::Connection, fichas: &[(i64, FichaRepuesto
                 txt(&f.ubicacion),
                 f.garantia_dias.map(libsql::Value::Integer).unwrap_or(libsql::Value::Null),
                 libsql::Value::Text(ahora.clone()),
+                txt(&f.medida),
             ]);
         }
         conn.execute(
             &format!(
-                "INSERT INTO producto_repuesto (producto_id, marca, numero_parte, numero_parte_clave, ubicacion, garantia_dias, fecha_actualizacion)
+                "INSERT INTO producto_repuesto (producto_id, marca, numero_parte, numero_parte_clave, ubicacion, garantia_dias, fecha_actualizacion, medida)
                  VALUES {}
                  ON CONFLICT(producto_id) DO UPDATE SET
                     marca = excluded.marca, numero_parte = excluded.numero_parte, numero_parte_clave = excluded.numero_parte_clave,
                     ubicacion = excluded.ubicacion, garantia_dias = excluded.garantia_dias,
-                    fecha_actualizacion = excluded.fecha_actualizacion",
+                    fecha_actualizacion = excluded.fecha_actualizacion, medida = excluded.medida",
                 marcas.join(", ")
             ),
             libsql::params_from_iter(valores),
@@ -313,17 +330,22 @@ pub async fn guardar_en(conn: &libsql::Connection, fichas: &[(i64, FichaRepuesto
 }
 
 /// Las fichas guardadas, con sus códigos. Sin la migración 0037: vacío.
+/// Sin la 0075 (medida): las fichas igual, sin medida.
 pub async fn leer_todas(conn: &libsql::Connection) -> Result<Vec<FichaRepuesto>, Fallo> {
     let mut fichas: Vec<FichaRepuesto> = Vec::new();
-    let Ok(mut filas) = conn
-        .query(
-            "SELECT r.producto_id, r.marca, r.numero_parte, r.ubicacion, r.garantia_dias
+    let consulta = |medida: &str| {
+        format!(
+            "SELECT r.producto_id, r.marca, r.numero_parte, r.ubicacion, r.garantia_dias, {}
              FROM producto_repuesto r JOIN productos p ON p.id = r.producto_id
              WHERE p.activo = 1 ORDER BY r.producto_id",
-            (),
+            medida
         )
-        .await
-    else {
+    };
+    let filas = match conn.query(&consulta("r.medida"), ()).await {
+        Ok(f) => Ok(f),
+        Err(_) => conn.query(&consulta("NULL"), ()).await,
+    };
+    let Ok(mut filas) = filas else {
         return Ok(fichas);
     };
     let mut posicion: HashMap<i64, usize> = HashMap::new();
@@ -337,6 +359,7 @@ pub async fn leer_todas(conn: &libsql::Connection) -> Result<Vec<FichaRepuesto>,
             ubicacion: f.get(3).ok(),
             garantia_dias: f.get::<i64>(4).ok().filter(|d| *d > 0),
             codigos: Vec::new(),
+            medida: f.get(5).ok(),
         });
     }
     drop(filas);
@@ -404,7 +427,15 @@ pub async fn quitar(Extension(tenant): Extension<Arc<TenantDb>>, Path(id): Path<
     let conn = tenant.0.connect().map_err(e500)?;
     exigir(&conn).await?;
     let tx = conn.transaction().await.map_err(e500)?;
-    let vacia = FichaRepuesto { producto_id: None, marca: None, numero_parte: None, ubicacion: None, garantia_dias: None, codigos: vec![] };
+    let vacia = FichaRepuesto {
+        producto_id: None,
+        marca: None,
+        numero_parte: None,
+        ubicacion: None,
+        garantia_dias: None,
+        codigos: vec![],
+        medida: None,
+    };
     guardar_en(&tx, &[(id, vacia)]).await.map_err(sin_migracion)?;
     tx.commit().await.map_err(e500)?;
     Ok(StatusCode::NO_CONTENT)
@@ -444,12 +475,14 @@ mod pruebas {
                 CodigoAlterno { codigo: "0986AF1042".into(), fabricante: None },
                 CodigoAlterno { codigo: "  ".into(), fabricante: None },
             ],
+            medida: Some("  14x13.5x200 ".into()),
         })
         .unwrap();
         assert_eq!(f.marca.as_deref(), Some("Bosch"));
         assert_eq!(f.numero_parte.as_deref(), Some("0 986 AF1 042"));
         assert_eq!(f.ubicacion.as_deref(), Some("Estante 3"));
         assert_eq!(f.garantia_dias, None);
+        assert_eq!(f.medida.as_deref(), Some("14x13.5x200"));
         // El repetido y el igual al n.° de parte no se guardan.
         assert_eq!(f.codigos, vec![CodigoAlterno { codigo: "PH3614".into(), fabricante: Some("Fram".into()) }]);
         let mala = FichaRepuesto { garantia_dias: Some(5000), ..f.clone() };

@@ -46,6 +46,16 @@ export default function FichaRepuesto({
               </datalist>
             </div>
             <div className="inv-campo">
+              <label>Medida</label>
+              <input
+                value={campos.medida || ''}
+                maxLength={60}
+                placeholder="14x13.5x200"
+                onChange={(e) => cambiar('medida', e.target.value)}
+              />
+              <small className="inv-ficha-ayuda">Se ve y se busca en el sistema. No sale en la boleta ni en la factura.</small>
+            </div>
+            <div className="inv-campo">
               <label>N.° de parte / código del fabricante</label>
               <input
                 value={campos.numero_parte}

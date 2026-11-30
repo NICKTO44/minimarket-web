@@ -328,3 +328,11 @@
     flex: 1 1 140px;
   }
 }
+
+/* Repuestos: la medida del producto (no sale en los comprobantes). */
+.cat-medida {
+  margin: 2px 0 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #374151;
+}

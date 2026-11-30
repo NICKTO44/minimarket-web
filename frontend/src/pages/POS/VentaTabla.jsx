@@ -67,7 +67,7 @@ function CampoNumero({ valor, onAplicar, etiqueta, className, decimales = 2 }) {
 }
 
 /** Lista que aparece bajo el buscador mientras se escribe. */
-export function ResultadosTabla({ resultados, resaltado, onElegir, onResaltar, disponibleDe, preciosExtra, marcaDe, total, equivalenteDe }) {
+export function ResultadosTabla({ resultados, resaltado, onElegir, onResaltar, disponibleDe, preciosExtra, marcaDe, medidaDe, total, equivalenteDe }) {
   if (!resultados) return null;
   return (
     <div className="vt-resultados" role="listbox" aria-label="Productos encontrados">
@@ -104,7 +104,7 @@ export function ResultadosTabla({ resultados, resaltado, onElegir, onResaltar, d
                   {de && <span className="vt-equivalente-etiqueta">🔁 Equivalente de {de.codigo}</span>}
                   <span className="vt-resultado-nombre">{p.nombre}</span>
                   <span className="vt-resultado-detalle">
-                    {[p.codigo, marca, p.descripcion].filter(Boolean).join(' · ')}
+                    {[p.codigo, marca, medidaDe?.(p) ? `📏 ${medidaDe(p)}` : null, p.descripcion].filter(Boolean).join(' · ')}
                   </span>
                 </span>
                 <span className="vt-resultado-datos">
