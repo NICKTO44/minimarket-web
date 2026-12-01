@@ -19,6 +19,16 @@
   animation: anuncio-plan-entrar 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
+/* En el celular (App.css) y con el menú arriba (MenuArriba.css) cada hijo
+   de .app-contenido mide el 100% del alto: era lo que estiraba este anuncio
+   hasta tapar la pantalla. No es una pantalla: mide lo que su contenido.
+   La clase repetida le gana a la regla del menú arriba. */
+.app-shell .app-contenido > .anuncio-plan,
+.app-shell.app-menu-arriba .app-contenido > .anuncio-plan.anuncio-plan {
+  height: auto;
+  padding-bottom: 14px;
+}
+
 /* Si está el aviso de vencimiento del plan, va solo ese. */
 .aviso-venc ~ .anuncio-plan {
   display: none;

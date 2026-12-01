@@ -13,6 +13,14 @@
   pointer-events: none;
 }
 
+/* No es una pantalla: no toma el 100% de alto de los hijos de
+   .app-contenido (celular y menú arriba). */
+.app-shell .app-contenido > .avisos-yape,
+.app-shell.app-menu-arriba .app-contenido > .avisos-yape.avisos-yape {
+  height: auto;
+  padding-bottom: 0;
+}
+
 /* Si también está el aviso de vencimiento, van encima de él. */
 .aviso-venc ~ .avisos-yape {
   bottom: 150px;

@@ -1,6 +1,7 @@
 /* Aviso de vencimiento del plan: tarjeta pequeña flotante, abajo a la
    derecha. No ocupa lugar en la pantalla (position: fixed). */
 .app-shell .app-contenido > .aviso-venc,
+.app-shell.app-menu-arriba .app-contenido > .aviso-venc.aviso-venc,
 .aviso-venc {
   position: fixed;
   right: 20px;
