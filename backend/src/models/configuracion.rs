@@ -39,6 +39,9 @@ pub struct ConfiguracionTienda {
     /// Plan del negocio (BASICO, COMERCIAL o PRO; None si no se pudo leer):
     /// la web muestra con candado los módulos del plan Comercial.
     pub plan: Option<String>,
+    /// Margen extra a la izquierda del ticket impreso, en mm (migración
+    /// 0076). 0 = como siempre.
+    pub ticket_margen_izq: f64,
 }
 
 /// La dirección con "DEPARTAMENTO - PROVINCIA - DISTRITO" (como la Ficha

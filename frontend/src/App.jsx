@@ -3,6 +3,7 @@ import { api, leerYGuardar } from './api/api';
 import { activarSinConexion, desactivarSinConexion } from './utils/sinConexion';
 import EstadoSinConexion from './components/EstadoSinConexion';
 import { aplicarTema, limpiarTema } from './utils/tema';
+import { aplicarMargenTicket } from './utils/papelTicket';
 import POS from './pages/POS/POS';
 import PosBloqueado from './components/PosBloqueado';
 import Caja from './pages/Caja/Caja';
@@ -436,6 +437,14 @@ function App() {
       limpiarTema();
     }
   }, [logueado, identidadNegocio.color]);
+
+  // Margen extra a la izquierda del ticket (Configuración → Impresora de
+  // tickets): llega con la configuración del negocio. Si el servidor aún no
+  // lo manda, se queda con lo recordado en este equipo.
+  const margenTicketNegocio = configuracionTienda?.ticket_margen_izq;
+  useEffect(() => {
+    if (typeof margenTicketNegocio === 'number') aplicarMargenTicket(margenTicketNegocio);
+  }, [margenTicketNegocio]);
 
   // Título de la pestaña: "Monspeet POS" fuera de sesión y, dentro, el
   // nombre del negocio que inició sesión ("Bodega Juan · Monspeet POS"),

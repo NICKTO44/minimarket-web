@@ -5,11 +5,16 @@
 
 /* Estilos SOLO al imprimir: aquí es donde se formatea como ticket térmico angosto.
 
-   Mismo diseño que el PDF del ticket (utils/pdfTicket.js): letra Courier,
-   mismos tamaños (en pt, igual que el PDF), texto normal y en negrita solo
-   el nombre del negocio, el comprobante, los productos y el TOTAL; líneas
-   punteadas finas y doble línea fina antes del total y antes del QR. Si se
-   cambia uno, conviene cambiar el otro.
+   Mismos tamaños que el PDF del ticket (utils/pdfTicket.js, en pt), líneas
+   punteadas finas y doble línea fina antes del total y antes del QR. La
+   letra es Arial semi-negrita (600) y lo destacado en 800, como la comanda
+   (TicketMesa.css): la Courier de trazo fino salía opaca en el papel
+   térmico (Verane y La Sazón del Barrio, dic-2026). El PDF sigue en Courier.
+
+   --ticket-margen (Configuración → Impresora de tickets, por negocio; lo
+   pone utils/papelTicket.js) suma milímetros al margen izquierdo para las
+   ticketeras que se comen el borde izquierdo. El ancho no cambia: con 0 mm
+   (lo normal) queda el margen de siempre.
 
    Pensado para una ticketera térmica de 80 mm: de los 80 mm del papel solo
    imprime los 72 mm del centro. El ticket mide 72 mm justos (con su margen
@@ -38,9 +43,10 @@
     width: 72mm;
     box-sizing: border-box;
     padding: 3mm 1mm 5mm;
-    font-family: 'Courier New', Courier, 'Liberation Mono', monospace;
+    padding-left: calc(1mm + var(--ticket-margen, 0mm));
+    font-family: Arial, Helvetica, 'Liberation Sans', sans-serif;
     font-size: 8.5pt;
-    font-weight: 400;
+    font-weight: 600;
     line-height: 1.32;
     color: #000;
     -webkit-print-color-adjust: exact;
@@ -57,7 +63,7 @@
 
   .recibo-nombre-tienda {
     font-size: 12pt;
-    font-weight: 700;
+    font-weight: 800;
     text-transform: uppercase;
   }
 
@@ -66,7 +72,7 @@
   }
 
   .recibo-ruc {
-    font-weight: 700;
+    font-weight: 800;
   }
 
   .recibo-linea {
@@ -84,16 +90,16 @@
 
   .recibo-comprobante-tipo {
     font-size: 9.5pt;
-    font-weight: 700;
+    font-weight: 800;
   }
 
   .recibo-comprobante-numero {
     font-size: 11pt;
-    font-weight: 700;
+    font-weight: 800;
   }
 
   .recibo-seccion-titulo {
-    font-weight: 700;
+    font-weight: 800;
   }
 
   .recibo-fila-meta,
@@ -114,7 +120,7 @@
   }
 
   .recibo-item-nombre {
-    font-weight: 700;
+    font-weight: 800;
   }
 
   /* Venta en tabla: "Cód. X · P. sin IGV S/.Y", chico, bajo el nombre. */
@@ -137,7 +143,7 @@
     display: flex;
     justify-content: space-between;
     font-size: 12pt;
-    font-weight: 700;
+    font-weight: 800;
   }
 
   .recibo-importe-letras {
@@ -153,7 +159,7 @@
   }
 
   .recibo-detraccion-titulo {
-    font-weight: 700;
+    font-weight: 800;
     text-align: center;
   }
 
@@ -163,7 +169,7 @@
   }
 
   .recibo-gracias {
-    font-weight: 700;
+    font-weight: 800;
     margin-top: 4pt;
   }
 
@@ -206,6 +212,7 @@
   html.papel-58 .recibo-imprimible {
     width: 48mm;
     padding: 2.5mm 0.5mm 5mm;
+    padding-left: calc(0.5mm + var(--ticket-margen, 0mm));
     font-size: 8pt;
     line-height: 1.28;
   }

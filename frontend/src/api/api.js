@@ -432,6 +432,7 @@ export const api = {
   // "Completa los datos de tu negocio": solo nombre, RUC y dirección.
   datosNegocioGuardar: (data) => request('/configuracion/datos-negocio', { method: 'PUT', body: JSON.stringify(data) }),
   ordenProductos: () => request('/configuracion/orden-productos'),
+  margenTicketGuardar: (mm) => request('/configuracion/margen-ticket', { method: 'PUT', body: JSON.stringify({ mm }) }),
   ordenProductosGuardar: (por_codigo) =>
     request('/configuracion/orden-productos', { method: 'PUT', body: JSON.stringify({ por_codigo }) }),
   configuracionSubirLogo: (archivo) => subirImagen('/configuracion/logo', 'logo', archivo, 'Error al subir el logo'),

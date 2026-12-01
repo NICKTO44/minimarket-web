@@ -1,5 +1,14 @@
 import { useState } from 'react';
-import { PAPEL_58, PAPEL_80, guardarPapelTicket, papelTicket } from '../../utils/papelTicket';
+import { api } from '../../api/api';
+import {
+  MARGEN_TICKET_OPCIONES,
+  PAPEL_58,
+  PAPEL_80,
+  aplicarMargenTicket,
+  guardarPapelTicket,
+  margenTicket,
+  papelTicket,
+} from '../../utils/papelTicket';
 import './ConfiguracionDetraccion.css';
 import './ConfiguracionImpresora.css';
 
@@ -15,6 +24,26 @@ const OPCIONES = [
  */
 export default function ConfiguracionImpresora({ onMensaje }) {
   const [papel, setPapel] = useState(papelTicket);
+  const [margen, setMargen] = useState(margenTicket);
+  const [guardandoMargen, setGuardandoMargen] = useState(false);
+
+  // Margen del NEGOCIO (lo guarda el servidor): vale para todos sus equipos.
+  const elegirMargen = async (mm) => {
+    if (guardandoMargen || mm === margen) return;
+    setGuardandoMargen(true);
+    try {
+      const r = await api.margenTicketGuardar(mm);
+      setMargen(aplicarMargenTicket(r?.mm ?? mm));
+      onMensaje({
+        tipo: 'exito',
+        texto: mm > 0 ? `Listo: el texto del ticket empieza ${mm} mm más adentro.` : 'Listo: el ticket vuelve a su margen normal.',
+      });
+    } catch (e) {
+      onMensaje({ tipo: 'error', texto: e?.message || 'No se pudo guardar el margen del ticket.' });
+    } finally {
+      setGuardandoMargen(false);
+    }
+  };
 
   const elegir = (valor) => {
     guardarPapelTicket(valor);
@@ -44,6 +73,26 @@ export default function ConfiguracionImpresora({ onMensaje }) {
           >
             <span className="imp-opcion-titulo">{o.titulo}</span>
             <span className="imp-opcion-detalle">{o.detalle}</span>
+          </button>
+        ))}
+      </div>
+
+      <p className="cfg-nota-moneda imp-margen-nota">
+        <strong>¿El ticket sale cortado a la izquierda?</strong> Mueve el texto hacia adentro. Vale para todos los
+        equipos del negocio; el ancho del ticket no cambia.
+      </p>
+      <div className="imp-margenes" role="radiogroup" aria-label="Margen izquierdo del ticket">
+        {MARGEN_TICKET_OPCIONES.map((mm) => (
+          <button
+            key={mm}
+            type="button"
+            role="radio"
+            aria-checked={margen === mm}
+            disabled={guardandoMargen}
+            className={`imp-margen${margen === mm ? ' imp-margen-activo' : ''}`}
+            onClick={() => elegirMargen(mm)}
+          >
+            {mm === 0 ? 'Normal' : `${mm} mm`}
           </button>
         ))}
       </div>

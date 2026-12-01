@@ -473,6 +473,7 @@ async fn main() {
         .route("/configuracion", get(handlers::configuracion::obtener_configuracion))
         .route("/configuracion", axum::routing::put(handlers::configuracion::actualizar_configuracion))
         .route("/configuracion/datos-negocio", axum::routing::put(handlers::configuracion::guardar_datos_negocio))
+        .route("/configuracion/margen-ticket", axum::routing::put(handlers::configuracion::guardar_margen_ticket))
         .route(
             "/configuracion/orden-productos",
             get(handlers::configuracion::obtener_orden_productos).put(handlers::configuracion::guardar_orden_productos),

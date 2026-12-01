@@ -54,6 +54,7 @@ pub async fn obtener_configuracion(
             sucursal: None,
             direccion_completa: None,
             plan: state.tiendas.plan(claims.tienda_id).await,
+            ticket_margen_izq: margen_ticket(&conn).await,
             };
             // Datos de la emisión directa (migración 0020). Aparte y sin
             // fallar: una base sin esas columnas devuelve lo de siempre.
@@ -547,4 +548,71 @@ pub async fn guardar_orden_productos(
             )
         })?;
     Ok(Json(OrdenProductos { por_codigo: datos.por_codigo }))
+}
+
+/// Máximo que se puede mover el ticket (mm). Más que eso ya no es un
+/// problema de margen sino de la impresora.
+pub const MARGEN_TICKET_MAX: f64 = 6.0;
+
+/// Deja el margen entre 0 y el máximo, en pasos de medio milímetro.
+pub fn margen_ticket_valido(mm: f64) -> f64 {
+    if !mm.is_finite() {
+        return 0.0;
+    }
+    ((mm.clamp(0.0, MARGEN_TICKET_MAX)) * 2.0).round() / 2.0
+}
+
+/// Margen extra a la izquierda del ticket (migración 0076). Una base sin la
+/// columna, o sin valor, devuelve 0: el ticket de siempre.
+pub async fn margen_ticket(conn: &libsql::Connection) -> f64 {
+    match conn.query("SELECT ticket_margen_izq FROM configuracion_tienda LIMIT 1", ()).await {
+        Ok(mut filas) => match filas.next().await {
+            Ok(Some(f)) => margen_ticket_valido(f.get::<f64>(0).unwrap_or(0.0)),
+            _ => 0.0,
+        },
+        Err(_) => 0.0,
+    }
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub struct MargenTicket {
+    pub mm: f64,
+}
+
+/// PUT /configuracion/margen-ticket — solo el administrador.
+pub async fn guardar_margen_ticket(
+    Extension(tenant): Extension<Arc<TenantDb>>,
+    Extension(claims): Extension<Claims>,
+    Json(datos): Json<MargenTicket>,
+) -> Result<Json<MargenTicket>, (StatusCode, String)> {
+    exigir_solo_admin(&claims)?;
+    let mm = margen_ticket_valido(datos.mm);
+    let conn = tenant
+        .0
+        .connect()
+        .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "No se pudo conectar a la base.".to_string()))?;
+    conn.execute("UPDATE configuracion_tienda SET ticket_margen_izq = ?1", libsql::params![mm])
+        .await
+        .map_err(|_| {
+            (
+                StatusCode::CONFLICT,
+                "Aún no se puede guardar: el sistema se está actualizando. Intenta en un minuto.".to_string(),
+            )
+        })?;
+    Ok(Json(MargenTicket { mm }))
+}
+
+#[cfg(test)]
+mod pruebas_margen_ticket {
+    use super::margen_ticket_valido;
+
+    #[test]
+    fn margen_entre_cero_y_seis_en_medios_mm() {
+        assert_eq!(margen_ticket_valido(0.0), 0.0);
+        assert_eq!(margen_ticket_valido(4.0), 4.0);
+        assert_eq!(margen_ticket_valido(3.3), 3.5);
+        assert_eq!(margen_ticket_valido(-2.0), 0.0);
+        assert_eq!(margen_ticket_valido(20.0), 6.0);
+        assert_eq!(margen_ticket_valido(f64::NAN), 0.0);
+    }
 }
