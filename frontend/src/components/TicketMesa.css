@@ -28,6 +28,9 @@
     width: 71mm;
     box-sizing: border-box;
     padding: 2mm 1.5mm 4mm;
+    /* Margen extra del negocio para ticketeras que se comen el borde
+       izquierdo (Configuración → Impresora de tickets, ver Recibo.css). */
+    padding-left: calc(1.5mm + var(--ticket-margen, 0mm));
     font-family: Arial, Helvetica, 'Liberation Sans', sans-serif;
     font-size: 12.5px;
     color: #000;
@@ -105,6 +108,7 @@
   html.papel-58 .ticket-mesa {
     width: 48mm;
     padding: 2mm 0.5mm 4mm;
+    padding-left: calc(0.5mm + var(--ticket-margen, 0mm));
     font-size: 12px;
   }
   html.papel-58 .ticket-mesa-destino {
