@@ -443,6 +443,8 @@ export const api = {
   usuarioCrear: (data) => request('/usuarios', { method: 'POST', body: JSON.stringify(data) }),
   usuarioDesactivar: (id) => request(`/usuarios/${id}/desactivar`, { method: 'POST' }),
   usuarioReactivar: (id) => request(`/usuarios/${id}/reactivar`, { method: 'POST' }),
+  usuarioCambiarNombre: (id, nombre_completo) =>
+    request(`/usuarios/${id}/nombre`, { method: 'PUT', body: JSON.stringify({ nombre_completo }) }),
   // El admin le pone una contraseña nueva a un trabajador.
   usuarioRestablecerClave: (id, nueva) =>
     request(`/usuarios/${id}/clave`, { method: 'POST', body: JSON.stringify({ nueva }) }),

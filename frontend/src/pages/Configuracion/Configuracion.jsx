@@ -62,6 +62,10 @@ export default function Configuracion({ onIdentidadActualizada, usuarioActualId,
   const [pantallasDe, setPantallasDe] = useState(null);
   const [claveNueva, setClaveNueva] = useState('');
   const [guardandoClave, setGuardandoClave] = useState(false);
+  // Cambiar el nombre completo de un usuario (el elegido o null).
+  const [renombrar, setRenombrar] = useState(null);
+  const [nombreNuevo, setNombreNuevo] = useState('');
+  const [guardandoNombre, setGuardandoNombre] = useState(false);
 
   const [mensaje, setMensaje] = useState(null);
   // Tasa de IGV que tiene guardada el negocio (para avisar si la cambia).
@@ -269,6 +273,31 @@ export default function Configuracion({ onIdentidadActualizada, usuarioActualId,
       setMensaje({ tipo: 'error', texto: e.message });
     } finally {
       setGuardandoClave(false);
+    }
+  };
+
+  const abrirRenombrar = (u) => {
+    setNombreNuevo(u.nombre_completo || '');
+    setRenombrar(u);
+  };
+
+  const guardarNombreNuevo = async () => {
+    setMensaje(null);
+    const nombre = nombreNuevo.trim();
+    if (!nombre) {
+      setMensaje({ tipo: 'error', texto: 'Escribe el nombre completo.' });
+      return;
+    }
+    setGuardandoNombre(true);
+    try {
+      await api.usuarioCambiarNombre(renombrar.id, nombre);
+      setMensaje({ tipo: 'exito', texto: `Listo: "${renombrar.username}" ahora se llama "${nombre}".` });
+      setRenombrar(null);
+      cargarUsuarios();
+    } catch (e) {
+      setMensaje({ tipo: 'error', texto: e.message });
+    } finally {
+      setGuardandoNombre(false);
     }
   };
 
@@ -567,6 +596,9 @@ export default function Configuracion({ onIdentidadActualizada, usuarioActualId,
                       <td>
                         {u.activo && u.id !== usuarioActualId && (
                           <span className="cfg-acciones-usuario">
+                            <button className="cfg-boton-clave" onClick={() => abrirRenombrar(u)}>
+                              Nombre
+                            </button>
                             <button className="cfg-boton-clave" onClick={() => abrirRestablecer(u)}>
                               Contraseña
                             </button>
@@ -585,7 +617,14 @@ export default function Configuracion({ onIdentidadActualizada, usuarioActualId,
                             </button>
                           </span>
                         )}
-                        {u.activo && u.id === usuarioActualId && <span className="cfg-tu-usuario">Tu usuario</span>}
+                        {u.activo && u.id === usuarioActualId && (
+                          <span className="cfg-acciones-usuario">
+                            <button className="cfg-boton-clave" onClick={() => abrirRenombrar(u)}>
+                              Nombre
+                            </button>
+                            <span className="cfg-tu-usuario">Tu usuario</span>
+                          </span>
+                        )}
                         {!u.activo && (
                           <button className="cfg-boton-reactivar" onClick={() => reactivarUsuario(u)}>
                             Reactivar
@@ -669,6 +708,38 @@ export default function Configuracion({ onIdentidadActualizada, usuarioActualId,
                 setPantallasDe(null);
               }}
             />
+          )}
+
+          {renombrar && (
+            <div className="cfg-modal-overlay" onClick={() => setRenombrar(null)}>
+              <div className="cfg-modal" onClick={(e) => e.stopPropagation()}>
+                <h2>Nombre de {renombrar.username}</h2>
+                <p className="cfg-nota-clave">
+                  Es el nombre que sale como cajero o vendedor en los tickets y reportes. El usuario para iniciar sesión
+                  (<strong>{renombrar.username}</strong>) y la contraseña no cambian.
+                </p>
+                <div className="cfg-campo">
+                  <label>Nombre completo</label>
+                  <input
+                    type="text"
+                    autoComplete="off"
+                    autoFocus
+                    maxLength={100}
+                    value={nombreNuevo}
+                    onChange={(e) => setNombreNuevo(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && guardarNombreNuevo()}
+                  />
+                </div>
+                <div className="cfg-modal-acciones">
+                  <button className="cfg-boton-cancelar" onClick={() => setRenombrar(null)}>
+                    Cancelar
+                  </button>
+                  <button className="cfg-boton-guardar-modal" onClick={guardarNombreNuevo} disabled={guardandoNombre}>
+                    {guardandoNombre ? 'Guardando...' : 'Guardar nombre'}
+                  </button>
+                </div>
+              </div>
+            </div>
           )}
 
           {restablecer && (

@@ -392,6 +392,42 @@ pub async fn crear_usuario(
     Ok(Json(AccionResponse { success: true, message: "Usuario creado exitosamente".into() }))
 }
 
+/// Largo máximo del nombre completo de un usuario.
+pub const NOMBRE_USUARIO_MAX: usize = 100;
+
+#[derive(Debug, serde::Deserialize)]
+pub struct NuevoNombreUsuario {
+    pub nombre_completo: String,
+}
+
+/// PUT /usuarios/:id/nombre — el administrador corrige el nombre completo
+/// de un usuario (también el suyo). Es el que sale como cajero o vendedor en
+/// los tickets; el usuario para iniciar sesión no cambia.
+pub async fn cambiar_nombre_usuario(
+    Extension(tenant): Extension<Arc<TenantDb>>,
+    Extension(claims): Extension<Claims>,
+    Path(id): Path<i64>,
+    Json(payload): Json<NuevoNombreUsuario>,
+) -> Result<Json<AccionResponse>, (StatusCode, String)> {
+    exigir_solo_admin(&claims)?;
+    let nombre = payload.nombre_completo.split_whitespace().collect::<Vec<_>>().join(" ");
+    if nombre.is_empty() {
+        return Err((StatusCode::BAD_REQUEST, "Escribe el nombre completo.".into()));
+    }
+    if nombre.chars().count() > NOMBRE_USUARIO_MAX {
+        return Err((StatusCode::BAD_REQUEST, format!("El nombre puede tener hasta {} caracteres.", NOMBRE_USUARIO_MAX)));
+    }
+    let conn = tenant.0.connect().map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    let cambiados = conn
+        .execute("UPDATE usuarios SET nombre_completo = ?1 WHERE id = ?2", libsql::params![nombre, id])
+        .await
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("Error al cambiar el nombre: {}", e)))?;
+    if cambiados == 0 {
+        return Err((StatusCode::NOT_FOUND, "Usuario no encontrado".into()));
+    }
+    Ok(Json(AccionResponse { success: true, message: "Nombre actualizado".into() }))
+}
+
 pub async fn desactivar_usuario(
     State(state): State<Arc<AppState>>,
     Extension(tenant): Extension<Arc<TenantDb>>,

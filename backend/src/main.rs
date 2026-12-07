@@ -486,6 +486,7 @@ async fn main() {
         .route("/usuarios", post(handlers::configuracion::crear_usuario))
         .route("/usuarios/:id/desactivar", post(handlers::configuracion::desactivar_usuario))
         .route("/usuarios/:id/reactivar", post(handlers::configuracion::reactivar_usuario))
+        .route("/usuarios/:id/nombre", axum::routing::put(handlers::configuracion::cambiar_nombre_usuario))
         .route("/usuarios/:id/clave", post(handlers::cuenta::restablecer_clave_usuario))
         .route("/usuarios/:id/pantallas", axum::routing::put(handlers::configuracion::guardar_pantallas))
         .route("/mi-cuenta/clave", axum::routing::put(handlers::cuenta::cambiar_mi_clave))
