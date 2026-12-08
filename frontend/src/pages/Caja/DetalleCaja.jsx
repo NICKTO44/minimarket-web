@@ -85,7 +85,7 @@ export default function DetalleCaja({ cajaId, onCerrar }) {
 
               <div className="caja-seccion-titulo">Ventas por método de pago</div>
               {ventasDeCajaPorMetodo(caja).map((m) => (
-                <div key={m.clave} className="caja-resumen-fila">
+                <div key={m.clave} className="caja-resumen-fila" data-metodo={m.clave}>
                   <span>{m.label}</span>
                   <strong>{soles(m.valor)}</strong>
                 </div>

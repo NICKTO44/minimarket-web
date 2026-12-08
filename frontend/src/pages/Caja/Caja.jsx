@@ -285,7 +285,7 @@ export default function Caja({ usuario, sinConexion = false, variasCajas = false
 
           <div className="caja-seccion-titulo">Ventas por método de pago</div>
           {resumenCierre.porMetodo.map((m) => (
-            <div key={m.clave} className="caja-resumen-fila">
+            <div key={m.clave} className="caja-resumen-fila" data-metodo={m.clave}>
               <span>{m.label}</span>
               <strong>S/ {m.valor.toFixed(2)}</strong>
             </div>
@@ -380,7 +380,7 @@ export default function Caja({ usuario, sinConexion = false, variasCajas = false
 
         <div className="caja-seccion-titulo">Ventas por método de pago</div>
         {ventasDeCajaPorMetodo(caja).map((m) => (
-          <div key={m.clave} className="caja-resumen-fila">
+          <div key={m.clave} className="caja-resumen-fila" data-metodo={m.clave}>
             <span>{m.label}</span>
             <strong>S/ {m.valor.toFixed(2)}</strong>
           </div>

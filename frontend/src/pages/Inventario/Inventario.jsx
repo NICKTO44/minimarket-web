@@ -21,6 +21,7 @@ import OpcionesDeVenta from '../../components/OpcionesDeVenta';
 import { OPCIONES_VACIAS, formularioAOpciones, opcionesAFormulario } from '../../utils/presentaciones';
 import FichaMedicamento from './FichaMedicamento';
 import { libroPlantilla } from '../../utils/plantillaExcel';
+import { estiloCategoria } from '../../utils/altoContraste';
 import { filasParaExportar, plantillaProductos } from '../../utils/plantillasProductos';
 import {
   FICHA_VACIA,
@@ -106,7 +107,7 @@ function FilasModelo({ grupo, abierto, onAlternar, onEditar }) {
             {abierto ? 'Ocultar tallas ▴' : 'Ver precio y stock por talla ▾'}
           </button>
         </td>
-        <td>{grupo.categoria_nombre || '—'}</td>
+        <td><span className="cat-color" style={estiloCategoria(grupo.categoria_nombre)}>{grupo.categoria_nombre || '—'}</span></td>
         <td>{rangoPrecio(grupo)}</td>
         <td className={grupo.conStockBajo > 0 ? 'inv-stock-bajo' : ''}>
           {grupo.stockTotal} {grupo.conStockBajo > 0 && '⚠'}
@@ -1305,7 +1306,7 @@ export default function Inventario({
                     </td>
                     {fichaRepuesto && <td className="inv-col-aplicacion">{p.descripcion || '—'}</td>}
                     {fichaRepuesto && <td className="inv-col-marca">{repuestos.get(p.id)?.marca || '—'}</td>}
-                    <td>{p.categoria_nombre || '—'}</td>
+                    <td><span className="cat-color" style={estiloCategoria(p.categoria_nombre)}>{p.categoria_nombre || '—'}</span></td>
                     <td>{tresPrecios ? <PreciosCelda precio={p.precio} extra={preciosVenta.mapa.get(p.id)} /> : `S/ ${p.precio.toFixed(2)}`}</td>
                     {verCosto && <td>{p.precio_compra > 0 ? `S/ ${Number(p.precio_compra).toFixed(2)}` : '—'}</td>}
                     <td className={!verDesactivados && tieneStockBajo(p) ? 'inv-stock-bajo' : ''}>

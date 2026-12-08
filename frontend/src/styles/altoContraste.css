@@ -71,16 +71,103 @@ html.alto-contraste .pos-metodo-pago button[data-metodo].activo {
   background: var(--medio);
   color: #fff;
 }
-html.alto-contraste .pos-metodo-pago button[data-metodo='EFECTIVO'] { --medio: #16a34a; }
-html.alto-contraste .pos-metodo-pago button[data-metodo='YAPE'] { --medio: #7c3aed; }
-html.alto-contraste .pos-metodo-pago button[data-metodo='PLIN'] { --medio: #0891b2; }
-html.alto-contraste .pos-metodo-pago button[data-metodo='TARJETA'] { --medio: #2563eb; }
-html.alto-contraste .pos-metodo-pago button[data-metodo='TRANSFERENCIA'] { --medio: #a16207; }
-html.alto-contraste .pos-metodo-pago button[data-metodo='YAPE_PLIN'] { --medio: #7c3aed; }
+/* El color de cada medio de pago: el mismo en el punto de venta, la caja,
+   el historial de caja y los reportes. */
+html.alto-contraste [data-metodo] { --medio: #374151; }
+html.alto-contraste [data-metodo='EFECTIVO'],
+html.alto-contraste [data-metodo='EFECTIVO_CAJA'] { --medio: #16a34a; }
+html.alto-contraste [data-metodo='YAPE'],
+html.alto-contraste [data-metodo='YAPE_PLIN'] { --medio: #7c3aed; }
+html.alto-contraste [data-metodo='PLIN'] { --medio: #0891b2; }
+html.alto-contraste [data-metodo='TARJETA'] { --medio: #2563eb; }
+html.alto-contraste [data-metodo='TRANSFERENCIA'] { --medio: #a16207; }
+html.alto-contraste [data-metodo='CREDITO'] { --medio: #dc2626; }
 
 /* Cobrar: verde fuerte solo cuando se puede cobrar (deshabilitado sigue gris). */
 html.alto-contraste .pos-cobrar:not(:disabled) {
   background: #15803d;
   color: #fff;
+  font-weight: 800;
+}
+
+/* ---------- Fuera del punto de venta (sin cambiar tamaños) ---------- */
+
+/* Textos grises claros (títulos de columnas, fechas, ayudas, notas) más
+   oscuros, y bordes de tablas más marcados. */
+html.alto-contraste #root th {
+  color: #1f2937;
+  border-color: #9ca3af;
+}
+html.alto-contraste #root td {
+  border-color: #cbd5e1;
+}
+html.alto-contraste #root :is(
+  [class*='-ayuda'], [class*='-nota'], [class*='-fecha'], [class*='-hora'],
+  [class*='tenue'], [class*='-vacio'], [class*='-cargando'], [class*='-subtitulo'],
+  [class*='sin-resultados'], [class*='-transacciones']
+):not(button, button *) {
+  color: #374151;
+}
+
+/* Inventario: botones con color sólido. */
+html.alto-contraste .inv-boton-editar {
+  background: #15803d;
+  color: #fff;
+}
+html.alto-contraste .inv-boton-eliminar {
+  background: #dc2626;
+  color: #fff;
+}
+
+/* Inventario: la categoría con el mismo color que en el punto de venta. */
+html.alto-contraste .cat-color[style*='--cat'] {
+  color: var(--cat);
+  background: color-mix(in srgb, var(--cat) 12%, white);
+  border-radius: 6px;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cat) 12%, white);
+  font-weight: 800;
+}
+
+/* Caja y cierre de caja: cada fila de medio con su color. */
+html.alto-contraste .caja-resumen-fila[data-metodo] {
+  box-shadow: inset 4px 0 0 var(--medio);
+  padding-left: 0;
+}
+html.alto-contraste .caja-resumen-fila[data-metodo] > span:first-child {
+  color: var(--medio);
+  font-weight: 800;
+  text-indent: 10px;
+}
+
+/* Historial de caja: columnas Efectivo, Yape y Plin con su color. */
+html.alto-contraste #root th[data-metodo] {
+  color: var(--medio);
+  box-shadow: inset 0 -3px 0 var(--medio);
+}
+html.alto-contraste #root td[data-metodo] {
+  color: var(--medio);
+  font-weight: 800;
+}
+
+/* Reportes: filas, filtros y "cómo pagó" con el color de su medio. */
+html.alto-contraste .rep-tabla-metodos tr[data-metodo] > td:first-child {
+  color: var(--medio);
+  font-weight: 800;
+  box-shadow: inset 4px 0 0 var(--medio);
+}
+html.alto-contraste .rep-tabla-metodos tr[data-metodo] .rep-metodo-relleno {
+  background: var(--medio);
+}
+html.alto-contraste .rep-chip[data-metodo] {
+  border-color: var(--medio);
+  color: var(--medio);
+  box-shadow: inset 0 0 0 1px var(--medio);
+}
+html.alto-contraste .rep-chip[data-metodo].activo {
+  background: var(--medio);
+  color: #fff;
+}
+html.alto-contraste .rep-pieza[data-metodo] {
+  color: var(--medio);
   font-weight: 800;
 }

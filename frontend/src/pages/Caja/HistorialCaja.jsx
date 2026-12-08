@@ -161,9 +161,9 @@ export default function HistorialCaja() {
                   <th>Turnos</th>
                   <th>Vendido</th>
                   <th>Promedio por turno</th>
-                  <th>Efectivo</th>
-                  <th>Yape</th>
-                  <th>Plin</th>
+                  <th data-metodo="EFECTIVO">Efectivo</th>
+                  <th data-metodo="YAPE">Yape</th>
+                  <th data-metodo="PLIN">Plin</th>
                   {porCajero.some((r) => r.junto > 0.004) && <th>Yape/Plin</th>}
                   {porCajero.some((r) => r.otros > 0.004) && <th>Tarjeta / Transf.</th>}
                   <th>Diferencias</th>
@@ -184,9 +184,9 @@ export default function HistorialCaja() {
                     </td>
                     <td>{soles(r.vendido)}</td>
                     <td>{soles(r.promedio)}</td>
-                    <td>{soles(r.efectivo)}</td>
-                    <td>{soles(r.yape)}</td>
-                    <td>{soles(r.plin)}</td>
+                    <td data-metodo="EFECTIVO">{soles(r.efectivo)}</td>
+                    <td data-metodo="YAPE">{soles(r.yape)}</td>
+                    <td data-metodo="PLIN">{soles(r.plin)}</td>
                     {porCajero.some((x) => x.junto > 0.004) && <td>{soles(r.junto)}</td>}
                     {porCajero.some((x) => x.otros > 0.004) && <td>{soles(r.otros)}</td>}
                     <td>
@@ -221,9 +221,9 @@ export default function HistorialCaja() {
                 <th>Cajero</th>
                 <th>Monto inicial</th>
                 <th>Ventas</th>
-                <th>Efectivo</th>
-                <th>Yape</th>
-                <th>Plin</th>
+                <th data-metodo="EFECTIVO">Efectivo</th>
+                <th data-metodo="YAPE">Yape</th>
+                <th data-metodo="PLIN">Plin</th>
                 {hayJunto && <th>Yape/Plin</th>}
                 {hayOtros && <th>Tarjeta / Transf.</th>}
                 <th>Diferencia</th>
@@ -251,9 +251,9 @@ export default function HistorialCaja() {
                   <td>{c.usuario_nombre}</td>
                   <td>S/ {c.monto_inicial.toFixed(2)}</td>
                   <td>S/ {c.total_ventas.toFixed(2)} <span className="hcaja-transacciones">({c.numero_transacciones})</span></td>
-                  <td>{soles(efectivoDe(c))}</td>
-                  <td>{soles(yapeDe(c))}</td>
-                  <td>{soles(plinDe(c))}</td>
+                  <td data-metodo="EFECTIVO">{soles(efectivoDe(c))}</td>
+                  <td data-metodo="YAPE">{soles(yapeDe(c))}</td>
+                  <td data-metodo="PLIN">{soles(plinDe(c))}</td>
                   {hayJunto && <td>{soles(juntoDe(c))}</td>}
                   {hayOtros && <td>{soles(otrosDe(c))}</td>}
                   <td>

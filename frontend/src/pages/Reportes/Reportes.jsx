@@ -326,7 +326,7 @@ export default function Reportes({ ganancias = false, costeo = false, editoriale
                     {estadisticas.por_metodo.map((m) => {
                       const parte = estadisticas.ventas_total > 0 ? (m.monto / estadisticas.ventas_total) * 100 : 0;
                       return (
-                        <tr key={m.metodo} className={metodoFiltro === m.metodo ? 'rep-fila-activa' : ''}>
+                        <tr key={m.metodo} data-metodo={m.metodo} className={metodoFiltro === m.metodo ? 'rep-fila-activa' : ''}>
                           <td>{NOMBRE_EN_REPORTE[m.metodo] || nombreMetodo(m.metodo)}</td>
                           <td className="num">{m.cantidad}</td>
                           <td className="num">S/ {m.monto.toFixed(2)}</td>
@@ -425,6 +425,7 @@ export default function Reportes({ ganancias = false, costeo = false, editoriale
                   <button
                     key={m}
                     type="button"
+                    data-metodo={m === 'TODOS' ? undefined : m}
                     className={`rep-chip${metodoFiltro === m ? ' activo' : ''}`}
                     aria-pressed={metodoFiltro === m}
                     onClick={() => setMetodoFiltro(m)}
@@ -631,7 +632,7 @@ function ComprasDelPeriodo({ compras }) {
                   const parte = total > 0 ? (m.monto / total) * 100 : 0;
                   const activo = medioFiltro === m.medio;
                   return (
-                    <tr key={m.medio} className={activo ? 'rep-fila-activa' : ''}>
+                    <tr key={m.medio} data-metodo={m.medio} className={activo ? 'rep-fila-activa' : ''}>
                       <td>{PAGO_COMPRA[m.medio] || m.medio || 'Sin dato'}</td>
                       <td className="num">{m.cantidad}</td>
                       <td className="num">{soles(m.monto)}</td>
@@ -747,7 +748,7 @@ function ComoPago({ partes, metodoFiltro }) {
       {partes.map((p, i) => {
         const tono = metodoFiltro === 'TODOS' ? '' : p.metodo === metodoFiltro ? ' resaltada' : ' atenuada';
         return (
-          <span key={i} className={`rep-pieza${tono}`}>
+          <span key={i} data-metodo={p.metodo} className={`rep-pieza${tono}`}>
             {mixto ? `${soles(p.monto)} ` : ''}
             {nombreMetodo(p.metodo)}
             {i < partes.length - 1 ? ' +' : ''}
