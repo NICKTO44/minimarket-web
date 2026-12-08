@@ -35,10 +35,12 @@ export default function ImportarProductos({
   fichaLibro = false,
   // Repuestos: columna "Equivalentes" (códigos); al importar solo se agregan.
   equivalentes = false,
+  // Ropa y calzado: columnas Modelo, Talla y Color (módulo "Tallas y colores").
+  variantes = false,
   // Módulo Presentaciones: columnas Blíster / Caja (unidades y precio) de la plantilla.
   presentaciones = false,
 }) {
-  const CAMPOS = camposImportacion({ ficha: fichaMedicamento, repuesto: fichaRepuesto, compatibilidad, tresPrecios, libro: fichaLibro, equivalentes });
+  const CAMPOS = camposImportacion({ ficha: fichaMedicamento, repuesto: fichaRepuesto, compatibilidad, tresPrecios, libro: fichaLibro, equivalentes, variantes });
   const OBLIGATORIOS = CAMPOS.filter((c) => c.obligatorio);
   const [paso, setPaso] = useState('ARCHIVO');
   const [ocupado, setOcupado] = useState(false);
@@ -230,7 +232,7 @@ export default function ImportarProductos({
     }
     // Los demás: plantilla con formato según el negocio (colores, soles,
     // fechas, listas e instrucciones).
-    const datos = plantillaProductos({ fichaMedicamento, fichaLibro, presentaciones, categorias, unidadesActivas });
+    const datos = plantillaProductos({ fichaMedicamento, fichaLibro, presentaciones, variantes, categorias, unidadesActivas });
     descargarArchivo(libroPlantilla(datos), nombrePlantilla({ fichaMedicamento, fichaLibro }), { tipo: TIPO_XLSX });
   };
 

@@ -23,7 +23,7 @@ use crate::tenants::TenantDb;
 type Resultado<T> = Result<Json<T>, (StatusCode, String)>;
 
 const NOMBRE_MODULO: &str = "Tallas y colores";
-const MAXIMO_VARIANTES: usize = 200;
+pub const MAXIMO_VARIANTES: usize = 200;
 const FILAS_POR_TANDA: usize = 100;
 /// Separa el modelo de su talla y su color en el nombre de venta.
 const SEPARADOR: &str = " · ";

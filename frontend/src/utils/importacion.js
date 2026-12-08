@@ -47,6 +47,16 @@ export const CAMPOS_EQUIVALENTES = [{ valor: 'equivalentes', label: 'Equivalente
 /** Lubricentro: vehículos compatibles (módulo "Compatibilidad con vehículos"). */
 export const CAMPOS_COMPATIBILIDAD = [{ valor: 'compatible', label: 'Compatible con (vehículos)', compatibilidad: true }];
 
+/**
+ * Ropa y calzado (módulo "Tallas y colores"). Cada talla y color lleva su propio código;
+ * las filas con el mismo Modelo forman un modelo. Sin talla ni color, es un producto normal.
+ */
+export const CAMPOS_VARIANTES = [
+  { valor: 'modelo', label: 'Modelo (nombre de la prenda)', variantes: true },
+  { valor: 'talla', label: 'Talla', variantes: true },
+  { valor: 'color', label: 'Color', variantes: true },
+];
+
 /** Módulo "3 precios de venta": Precio 2 y 3 (el Precio 1 es el precio de venta). */
 export const CAMPOS_TRES_PRECIOS = [
   { valor: 'precio_2', label: 'Precio 2', tresPrecios: true },
@@ -63,7 +73,7 @@ export const CAMPOS_LIBRO = [
 ];
 
 /** Los campos que se pueden elegir en este negocio. */
-export function camposImportacion({ ficha = false, repuesto = false, compatibilidad = false, tresPrecios = false, libro = false, equivalentes = false } = {}) {
+export function camposImportacion({ ficha = false, repuesto = false, compatibilidad = false, tresPrecios = false, libro = false, equivalentes = false, variantes = false } = {}) {
   return [
     ...CAMPOS,
     ...(equivalentes ? CAMPOS_EQUIVALENTES : []),
@@ -72,6 +82,7 @@ export function camposImportacion({ ficha = false, repuesto = false, compatibili
     ...(compatibilidad ? CAMPOS_COMPATIBILIDAD : []),
     ...(tresPrecios ? CAMPOS_TRES_PRECIOS : []),
     ...(libro ? CAMPOS_LIBRO : []),
+    ...(variantes ? CAMPOS_VARIANTES : []),
   ];
 }
 
@@ -124,6 +135,10 @@ const NOMBRES = {
   libro_serie: ['serie', 'saga', 'coleccion'],
   libro_anio: ['ano', 'anio', 'anodepublicacion', 'anopublicacion', 'anodeedicion', 'publicacion'],
   libro_edicion: ['edicion'],
+  // Ropa y calzado (solo con el módulo "Tallas y colores").
+  modelo: ['modelo', 'modeloropa', 'nombremodelo', 'modelodeproducto', 'estilo', 'model'],
+  talla: ['talla', 'tallas', 'size', 'tallaropa'],
+  color: ['color', 'colores', 'colour'],
   // Farmacia (solo se usan si el negocio tiene la ficha del medicamento).
   principio_activo: ['principioactivo', 'principio', 'dci', 'nombregenerico', 'denominacioncomuninternacional', 'sustancia', 'compuesto'],
   concentracion: ['concentracion', 'conc', 'dosis', 'potencia', 'mg'],
@@ -397,6 +412,11 @@ function preciosDeFila(fila, numero, columna) {
   return { precios: { precio_2: numero(fila, 'precio_2'), precio_3: numero(fila, 'precio_3') } };
 }
 
+function variantesDeFila(fila, texto, columna) {
+  if (columna.modelo === undefined && columna.talla === undefined && columna.color === undefined) return {};
+  return { modelo: texto(fila, 'modelo') || null, talla: texto(fila, 'talla') || null, color: texto(fila, 'color') || null };
+}
+
 /**
  * Las filas que se mandan al servidor. mapa: { indiceDeColumna: campo }.
  * Devuelve también cuántas unidades no se reconocieron (entran con la unidad
@@ -433,6 +453,7 @@ export function armarFilas(filas, filaTitulos, mapa) {
       ...repuestoDeFila(fila, texto, columna),
       ...preciosDeFila(fila, numero, columna),
       ...libroDeFila(fila, texto, columna),
+      ...variantesDeFila(fila, texto, columna),
       // Módulo "Equivalentes": se aplican después de importar (no van al servidor de productos).
       ...(columna.equivalentes !== undefined ? { equivalentes: texto(fila, 'equivalentes') || null } : {}),
     });

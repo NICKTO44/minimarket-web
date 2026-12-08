@@ -1007,7 +1007,7 @@ export default function Inventario({
       ]);
       const flags = { fichaMedicamento, fichaLibro, presentaciones };
       const filas = filasParaExportar(productos, { ...flags, fichas, libros: libro.mapa, lotes, opciones });
-      const datos = plantillaProductos({ ...flags, categorias, unidadesActivas });
+      const datos = plantillaProductos({ ...flags, variantes, categorias, unidadesActivas });
       descargarArchivo(libroPlantilla({ ...datos, filas }), `Productos-${hoyLima()}.xlsx`, { tipo: TIPO_XLSX });
     } catch (e) {
       setMensaje({ tipo: 'error', texto: `No se pudo exportar: ${e.message}` });
@@ -1410,6 +1410,7 @@ export default function Inventario({
           tresPrecios={tresPrecios}
           fichaLibro={fichaLibro}
           equivalentes={equivalentes}
+          variantes={variantes}
           presentaciones={presentaciones}
           onCerrar={() => setImportando(false)}
           onTerminado={(resultado) => {

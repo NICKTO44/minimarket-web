@@ -22,6 +22,13 @@ const LOTES = [
   { titulo: 'Vencimiento', grupo: 'LOTE', tipo: 'fecha', ancho: 14, ayuda: 'Fecha de vencimiento: 31/12/2027. Si el empaque solo trae mes y año, escribe 12/2027.' },
 ];
 
+// Módulo "Tallas y colores": Modelo, Talla y Color al final de la hoja.
+const VARIANTES = [
+  { titulo: 'Modelo', grupo: 'TALLAS', tipo: 'texto', ancho: 24, ayuda: 'Nombre de la prenda o el calzado (por ejemplo Polo básico). Igual en todas sus tallas y colores. Si no tiene tallas ni colores, deja estas tres columnas vacías.' },
+  { titulo: 'Talla', grupo: 'TALLAS', tipo: 'texto', ancho: 10, ayuda: 'S, M, L, 38, 40… Cada talla con su propio código de producto.' },
+  { titulo: 'Color', grupo: 'TALLAS', tipo: 'texto', ancho: 14, ayuda: 'Negro, Azul… Cada color con su propio código de producto.' },
+];
+
 const FICHA_MEDICAMENTO = [
   { titulo: 'Principio activo', grupo: 'FICHA', tipo: 'texto', ancho: 24, ayuda: 'El genérico (DCI): Paracetamol, Amoxicilina… Sirve para buscar alternativas.' },
   { titulo: 'Concentración', grupo: 'FICHA', tipo: 'texto', ancho: 14, ayuda: 'Por ejemplo: 500 mg, 250 mg/5 ml.' },
@@ -104,13 +111,14 @@ export function nombrePlantilla({ fichaMedicamento, fichaLibro }) {
  * Datos para libroPlantilla según los módulos del negocio:
  * { fichaMedicamento, fichaLibro, categorias: [{ nombre }], unidadesActivas: [valor] }.
  */
-export function plantillaProductos({ fichaMedicamento = false, fichaLibro = false, presentaciones = false, categorias = [], unidadesActivas = [] }) {
+export function plantillaProductos({ fichaMedicamento = false, fichaLibro = false, presentaciones = false, variantes = false, categorias = [], unidadesActivas = [] }) {
   const columnas = [
     ...BASE,
     ...LOTES,
     ...(presentaciones ? COLUMNAS_PRESENTACION : []),
     ...(fichaMedicamento ? FICHA_MEDICAMENTO : []),
     ...(fichaLibro ? LIBRO : []),
+    ...(variantes ? VARIANTES : []),
   ];
   const listas = {
     Categorías: categorias.map((c) => c.nombre).filter(Boolean),
@@ -132,6 +140,7 @@ export function plantillaProductos({ fichaMedicamento = false, fichaLibro = fals
     ...(presentaciones ? ['PRESENTACION'] : []),
     ...(fichaMedicamento ? ['FICHA'] : []),
     ...(fichaLibro ? ['EXTRA'] : []),
+    ...(variantes ? ['TALLAS'] : []),
   ];
   const instrucciones = [
     { tipo: 'titulo', texto: `Plantilla de productos — ${negocio}` },
@@ -159,6 +168,7 @@ export function plantillaProductos({ fichaMedicamento = false, fichaLibro = fals
           : 'Solo para productos que vencen. Si no vencen, déjalas vacías.',
         FICHA: 'Datos del medicamento: para buscar por principio activo, ver alternativas y pedir receta al vender.',
         EXTRA: 'Datos del libro: para buscar por autor o editorial.',
+        TALLAS: 'Ropa o calzado con tallas o colores: una fila por talla y color, cada una con su código. Modelo, talla y color van juntos; si el producto no tiene tallas, déjalos vacíos.',
         PRESENTACION: fichaMedicamento
           ? 'Si también vendes por blíster o por caja: cuántas tabletas trae y su precio. El producto se vende por unidad (tableta) y el punto de venta te deja elegir blíster o caja.'
           : 'Si también lo vendes en otra presentación: cuántas unidades trae y su precio.',
@@ -191,9 +201,18 @@ export function plantillaProductos({ fichaMedicamento = false, fichaLibro = fals
 
   // Ejemplos: blíster y caja van después de lote y vencimiento.
   const conPresentacion = (fila, valores) => (presentaciones ? [...fila.slice(0, 11), ...valores, ...fila.slice(11)] : fila);
-  const ejemplosFinales = ejemplos.map((fila, i) =>
-    conPresentacion(fila, fichaMedicamento && i < 2 ? [10, 4.5, 100, 40] : ['', '', '', ''])
-  );
+  const ejemplosVariantes = [
+    ['7751234000101', 'Polo básico · S · Negro', 35, 'Algodón 100%', 'Polos', 'Unidad', 18, 6, 2, '', '', 'Polo básico', 'S', 'Negro'],
+    ['7751234000102', 'Polo básico · M · Negro', 35, 'Algodón 100%', 'Polos', 'Unidad', 18, 8, 2, '', '', 'Polo básico', 'M', 'Negro'],
+    ['7751234000103', 'Polo básico · M · Blanco', 35, 'Algodón 100%', 'Polos', 'Unidad', 18, 4, 2, '', '', 'Polo básico', 'M', 'Blanco'],
+  ];
+  const usarVariantes = variantes && !fichaMedicamento && !fichaLibro;
+  const ejemplosBase = usarVariantes ? ejemplosVariantes : ejemplos;
+  const ejemplosFinales = ejemplosBase.map((fila, i) => {
+    const conPres = conPresentacion(fila, fichaMedicamento && i < 2 ? [10, 4.5, 100, 40] : ['', '', '', '']);
+    // Sin ejemplo de ropa, las columnas de tallas van vacías.
+    return variantes && !usarVariantes ? [...conPres, '', '', ''] : conPres;
+  });
 
   return { columnas, listas, instrucciones, ejemplos: ejemplosFinales };
 }

@@ -15,6 +15,7 @@ export const GRUPOS = {
   FICHA: { color: '2563EB', nombre: 'Ficha del medicamento' },
   PRESENTACION: { color: '7C3AED', nombre: 'Presentaciones' },
   EXTRA: { color: '0F766E', nombre: 'Datos del rubro' },
+  TALLAS: { color: 'DB2777', nombre: 'Tallas y colores' },
 };
 
 // ---------------------------------------------------------------- estilos

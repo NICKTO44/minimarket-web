@@ -10,7 +10,7 @@
 
 use axum::{extract::Extension, http::StatusCode, Json};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use chrono::{Datelike, NaiveDate};
@@ -19,6 +19,7 @@ use crate::handlers::ganancias;
 use crate::handlers::medicamentos::{self, Ficha, FichaImportada};
 use crate::handlers::rubros::MODULO_FICHA_MEDICAMENTO;
 use crate::handlers::productos::unidad_valida;
+use crate::handlers::variantes::{nombre_variante, MAXIMO_VARIANTES};
 use crate::logica::tiempo;
 use crate::middleware_auth::exigir_admin;
 use crate::models::auth::Claims;
@@ -70,6 +71,14 @@ pub struct FilaImportada {
     /// Ficha del libro: autor, editorial, serie... (solo con el módulo FICHA_LIBRO).
     #[serde(default)]
     pub libro: Option<crate::handlers::libros::LibroImportado>,
+    /// Tallas y colores (rubro ropa): el nombre del modelo, y la talla y el
+    /// color de esta fila. Sin modelo, y sin talla ni color, es un producto normal.
+    #[serde(default)]
+    pub modelo: Option<String>,
+    #[serde(default)]
+    pub talla: Option<String>,
+    #[serde(default)]
+    pub color: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -161,10 +170,140 @@ pub fn clave(texto: &str) -> String {
 #[derive(Clone, Copy)]
 pub struct Existente {
     pub id: i64,
+    /// Modelo al que pertenece (tallas y colores); None = producto normal.
+    pub modelo_id: Option<i64>,
     pub activo: bool,
     /// Con vencimiento: su stock lo llevan los lotes, no se pisa.
     pub por_lotes: bool,
     pub stock: f64,
+}
+
+/// Nombre del modelo de una fila con tallas o colores (ropa). None = producto
+/// normal: sin modelo, o con modelo pero sin talla ni color.
+fn modelo_de_fila(f: &FilaImportada) -> Option<String> {
+    let modelo = limpio(f.modelo.as_deref().unwrap_or(""));
+    let talla = limpio(f.talla.as_deref().unwrap_or(""));
+    let color = limpio(f.color.as_deref().unwrap_or(""));
+    (!modelo.is_empty() && (!talla.is_empty() || !color.is_empty())).then_some(modelo)
+}
+
+/// Reglas de tallas y colores. Un modelo entra completo o no entra: si una de
+/// sus filas tiene error, todas las de ese modelo quedan con error.
+///
+/// Cada talla y color lleva su propio código (es lo que identifica al producto),
+/// así que el modelo se reconoce por su nombre y por los códigos que ya tiene:
+/// - reimportar las tallas de un modelo que ya existe, con sus mismos códigos,
+///   sirve para actualizar precio y stock (como cualquier otro producto);
+/// - agregar tallas nuevas a un modelo existente NO se hace por importación
+///   (se hace en Inventario, con "Editar modelo"), para no mezclar modelos.
+fn errores_de_modelos(
+    filas: &[FilaImportada],
+    existentes: &HashMap<String, Existente>,
+    modelos_existentes: &HashSet<String>,
+    categoria_defecto: &str,
+    unidad_defecto: &str,
+) -> Vec<Option<String>> {
+    let mut errores: Vec<Option<String>> = vec![None; filas.len()];
+    let mut grupos: Vec<(String, Vec<usize>)> = Vec::new();
+    let mut indice_de: HashMap<String, usize> = HashMap::new();
+    for (i, f) in filas.iter().enumerate() {
+        let talla = limpio(f.talla.as_deref().unwrap_or(""));
+        let color = limpio(f.color.as_deref().unwrap_or(""));
+        match modelo_de_fila(f) {
+            Some(modelo) => {
+                let g = *indice_de.entry(clave(&modelo)).or_insert_with(|| {
+                    grupos.push((modelo.clone(), Vec::new()));
+                    grupos.len() - 1
+                });
+                grupos[g].1.push(i);
+            }
+            None if !talla.is_empty() || !color.is_empty() => {
+                errores[i] = Some("La talla o el color necesitan el Modelo (por ejemplo: Polo básico)".to_string());
+            }
+            None => {}
+        }
+    }
+
+    for (nombre, idxs) in &grupos {
+        let mut errs: Vec<(usize, String)> = Vec::new();
+        let primera = &filas[idxs[0]];
+        let categoria_de = |f: &FilaImportada| clave(&limpio(f.categoria.as_deref().filter(|c| !c.trim().is_empty()).unwrap_or(categoria_defecto)));
+        let unidad_de = |f: &FilaImportada| {
+            f.unidad.as_deref().map(|u| u.trim().to_uppercase()).filter(|u| !u.is_empty()).unwrap_or_else(|| unidad_defecto.to_uppercase())
+        };
+        let cat0 = categoria_de(primera);
+        let uni0 = unidad_de(primera);
+
+        if idxs.len() > MAXIMO_VARIANTES {
+            errs.push((idxs[0], format!("El modelo \"{}\" tiene {} tallas y colores: el máximo es {}", nombre, idxs.len(), MAXIMO_VARIANTES)));
+        }
+
+        // ¿Los códigos del modelo ya existen? Todos del mismo modelo = actualizar.
+        let ya: Vec<Option<Existente>> = idxs.iter().map(|&i| existentes.get(&clave(filas[i].codigo.trim())).copied()).collect();
+        let algunos = ya.iter().filter(|e| e.is_some()).count();
+        let mismo_modelo = match ya.first().copied().flatten().and_then(|e| e.modelo_id) {
+            Some(id) => ya.iter().all(|e| e.and_then(|e| e.modelo_id) == Some(id)),
+            None => false,
+        };
+        let actualiza = algunos == idxs.len() && mismo_modelo;
+
+        if !actualiza {
+            if algunos > 0 {
+                errs.push((idxs[0], format!("Algunos códigos de \"{}\" ya existen en otro producto o modelo: cada talla y color lleva un código nuevo", nombre)));
+            }
+            if modelos_existentes.contains(&clave(nombre)) {
+                errs.push((idxs[0], format!("Ya existe un modelo \"{}\". Para agregarle tallas, usa Inventario → Editar modelo; la importación no agrega tallas a un modelo existente", nombre)));
+            }
+        }
+
+        let mut combinaciones: HashSet<(String, String)> = HashSet::new();
+        let mut filas_de: HashMap<(String, String), i64> = HashMap::new();
+        for &i in idxs {
+            let f = &filas[i];
+            let talla = limpio(f.talla.as_deref().unwrap_or(""));
+            let color = limpio(f.color.as_deref().unwrap_or(""));
+            if talla.chars().count() > 20 {
+                errs.push((i, "La talla admite hasta 20 letras".to_string()));
+            }
+            if color.chars().count() > 30 {
+                errs.push((i, "El color admite hasta 30 letras".to_string()));
+            }
+            let combinacion = (clave(&talla), clave(&color));
+            if let Some(fila) = filas_de.get(&combinacion) {
+                errs.push((i, format!("Esa talla y color ya están en la fila {} del mismo modelo", fila)));
+            } else {
+                filas_de.insert(combinacion.clone(), f.fila);
+            }
+            combinaciones.insert(combinacion);
+            if categoria_de(f) != cat0 {
+                errs.push((i, format!("Todas las tallas de \"{}\" deben tener la misma categoría", nombre)));
+            }
+            if unidad_de(f) != uni0 {
+                errs.push((i, format!("Todas las tallas de \"{}\" deben tener la misma unidad", nombre)));
+            }
+            if f.vencimiento.as_deref().map(str::trim).is_some_and(|v| !v.is_empty()) {
+                errs.push((i, "La ropa con tallas no lleva vencimiento: quita esa columna en esta fila".to_string()));
+            }
+            if f.lote.as_deref().map(str::trim).is_some_and(|l| !l.is_empty()) {
+                errs.push((i, "La ropa con tallas no lleva lote: quita esa columna en esta fila".to_string()));
+            }
+        }
+
+        let con_error = !errs.is_empty();
+        for (i, e) in errs {
+            if errores[i].is_none() {
+                errores[i] = Some(e);
+            }
+        }
+        if con_error {
+            for &i in idxs {
+                if errores[i].is_none() {
+                    errores[i] = Some(format!("El modelo \"{}\" tiene un error en otra fila: se corrige todo el modelo", nombre));
+                }
+            }
+        }
+    }
+    errores
 }
 
 /// Una fila ya revisada, con sus valores finales.
@@ -193,6 +332,10 @@ pub struct Revisada {
     pub lote: Option<(Option<String>, String)>,
     /// Fila "LOTE": índice (en la lista revisada) de la fila de su producto.
     pub padre: Option<usize>,
+    /// Tallas y colores: modelo al que pertenece (None = producto normal).
+    pub modelo: Option<String>,
+    pub talla: Option<String>,
+    pub color: Option<String>,
 }
 
 const MESES: [(&str, u32); 14] = [
@@ -349,7 +492,9 @@ pub fn revisar(
     exige_precio_compra: bool,
     con_ficha: bool,
     hoy: &str,
+    modelos_existentes: &HashSet<String>,
 ) -> Vec<Revisada> {
+    let errores_modelo = errores_de_modelos(filas, existentes, modelos_existentes, categoria_defecto, unidad_defecto);
     // Primera fila en la que aparece cada código del archivo: (fila, índice, trae vencimiento).
     let mut vistos: HashMap<String, (i64, usize, bool)> = HashMap::new();
     // Lotes ya vistos de cada producto (índice de su fila): (n.° de lote, vencimiento, fila).
@@ -360,7 +505,15 @@ pub fn revisar(
 
     for (indice, f) in filas.iter().enumerate() {
         let codigo = limpio(&f.codigo);
-        let nombre = limpio(&f.nombre);
+        // Tallas y colores: el nombre de venta sale del modelo, la talla y el color.
+        let modelo = modelo_de_fila(f);
+        let talla = limpio(f.talla.as_deref().unwrap_or(""));
+        let color = limpio(f.color.as_deref().unwrap_or(""));
+        let (talla, color) = if modelo.is_some() { (talla, color) } else { (String::new(), String::new()) };
+        let nombre = match &modelo {
+            Some(m) => nombre_variante(m, &talla, &color),
+            None => limpio(&f.nombre),
+        };
         let descripcion = f.descripcion.as_deref().map(limpio).filter(|d| !d.is_empty());
         let precio = f.precio.unwrap_or(0.0);
         let stock_minimo = f.stock_minimo.unwrap_or(5.0);
@@ -399,7 +552,10 @@ pub fn revisar(
             None
         };
 
-        let repetido = if codigo.is_empty() { None } else { vistos.get(&clave_codigo).copied() };
+        // Un producto normal con código repetido puede ser otro lote; una talla
+        // o color no: cada uno lleva su propio código.
+        let repetido = if codigo.is_empty() || modelo.is_some() { None } else { vistos.get(&clave_codigo).copied() };
+        let repetido_talla = if codigo.is_empty() || modelo.is_none() { None } else { vistos.get(&clave_codigo).copied() };
 
         // ---- Otra fila del mismo código: otro lote de ese producto.
         if let Some((fila_padre, padre, padre_con_vencimiento)) = repetido {
@@ -446,6 +602,9 @@ pub fn revisar(
                 perecible: true,
                 lote: vence.map(|v| (numero_lote, v)),
                 padre: Some(padre),
+                modelo: None,
+                talla: None,
+                color: None,
             });
             continue;
         }
@@ -469,7 +628,11 @@ pub fn revisar(
         // Un medicamento siempre va por lotes: su stock necesita vencimiento.
         let medicamento_sin_vencimiento = es_medicamento && vence.is_none() && f.stock.is_some_and(|s| s > 0.0);
 
-        let error = if codigo.is_empty() {
+        let error = if let Some(e) = errores_modelo[indice].clone() {
+            Some(e)
+        } else if let Some((fila_previa, _, _)) = repetido_talla {
+            Some(format!("Código repetido en la fila {}: cada talla y color lleva su propio código", fila_previa))
+        } else if codigo.is_empty() {
             Some("Falta el código".to_string())
         } else if codigo.chars().count() > 60 {
             Some("El código es demasiado largo (máximo 60 letras)".to_string())
@@ -544,7 +707,21 @@ pub fn revisar(
             ficha: ficha.ok().flatten(),
             lote: vence.map(|v| (numero_lote, v)),
             padre: None,
+            modelo: modelo.clone(),
+            talla: if modelo.is_some() && !talla.is_empty() { Some(talla.clone()) } else { None },
+            color: if modelo.is_some() && !color.is_empty() { Some(color.clone()) } else { None },
         });
+    }
+
+    // Un modelo entra completo: si una de sus tallas tiene error, ninguna entra.
+    let con_error: HashSet<String> = salida.iter().filter(|r| r.estado == "ERROR").filter_map(|r| r.modelo.as_deref().map(clave)).collect();
+    for r in salida.iter_mut() {
+        if let Some(m) = r.modelo.as_deref() {
+            if r.estado != "ERROR" && con_error.contains(&clave(m)) {
+                r.estado = "ERROR";
+                r.motivo = Some(format!("El modelo \"{}\" tiene un error en otra fila: se corrige todo el modelo", m));
+            }
+        }
     }
 
     // Un lote extra entra solo si entra su producto.
@@ -738,7 +915,7 @@ pub async fn importar_productos(
     let mut maximo_id: i64 = 0;
     {
         let mut filas = conn
-            .query("SELECT id, codigo, COALESCE(activo, 1), COALESCE(lleva_vencimiento, 0), CAST(COALESCE(stock, 0) AS REAL) FROM productos", ())
+            .query("SELECT id, codigo, COALESCE(activo, 1), COALESCE(lleva_vencimiento, 0), CAST(COALESCE(stock, 0) AS REAL), COALESCE(modelo_id, 0) FROM productos", ())
             .await
             .map_err(e500)?;
         while let Some(f) = filas.next().await.map_err(e500)? {
@@ -748,6 +925,7 @@ pub async fn importar_productos(
                 f.get::<String>(1).unwrap_or_default().trim().to_lowercase(),
                 Existente {
                     id,
+                    modelo_id: Some(f.get::<i64>(5).unwrap_or(0)).filter(|m| *m > 0),
                     activo: f.get::<i64>(2).unwrap_or(1) == 1,
                     por_lotes: f.get::<i64>(3).unwrap_or(0) == 1,
                     stock: f.get::<f64>(4).unwrap_or(0.0),
@@ -781,7 +959,28 @@ pub async fn importar_productos(
     }
 
     let hoy = tiempo::hoy_lima();
-    let mut revisadas = revisar(&payload.filas, &existentes, &nombres_categorias, &categoria_defecto, &unidad_defecto, con_ganancias, con_ficha, &hoy);
+    // Nombres de modelos que ya existen (tallas y colores), para no mezclarlos.
+    let mut modelos_existentes: HashSet<String> = HashSet::new();
+    {
+        let mut filas = conn
+            .query("SELECT DISTINCT modelo_nombre FROM productos WHERE modelo_id IS NOT NULL AND modelo_nombre IS NOT NULL", ())
+            .await
+            .map_err(e500)?;
+        while let Some(f) = filas.next().await.map_err(e500)? {
+            modelos_existentes.insert(clave(&f.get::<String>(0).unwrap_or_default()));
+        }
+    }
+    let mut revisadas = revisar(
+        &payload.filas,
+        &existentes,
+        &nombres_categorias,
+        &categoria_defecto,
+        &unidad_defecto,
+        con_ganancias,
+        con_ficha,
+        &hoy,
+        &modelos_existentes,
+    );
 
     // Lubricentro / Repuestos: ficha del repuesto y compatibilidades. Solo
     // con el módulo encendido y si el archivo trae esas columnas; si no, la
@@ -915,8 +1114,23 @@ pub async fn importar_productos(
                 .map_err(|e| format!("no se pudo reactivar una categoría: {}", e))?;
         }
 
-        // 2. Productos nuevos, por tandas.
-        const COLUMNAS: usize = 10;
+        // 2. Productos nuevos, por tandas. Las tallas y colores de un mismo
+        //    modelo comparten modelo_id (el siguiente número libre).
+        let maximo_modelo: i64 = {
+            let mut filas = tx.query("SELECT COALESCE(MAX(modelo_id), 0) FROM productos", ()).await.map_err(|e| format!("no se pudo leer los modelos: {}", e))?;
+            match filas.next().await.map_err(|e| format!("no se pudo leer los modelos: {}", e))? {
+                Some(f) => f.get::<i64>(0).unwrap_or(0),
+                None => 0,
+            }
+        };
+        let mut modelo_ids: HashMap<String, i64> = HashMap::new();
+        for r in nuevos.iter() {
+            if let Some(m) = &r.modelo {
+                let n = modelo_ids.len() as i64;
+                modelo_ids.entry(clave(m)).or_insert(maximo_modelo + n + 1);
+            }
+        }
+        const COLUMNAS: usize = 14;
         for tanda in nuevos.chunks(FILAS_POR_TANDA) {
             let mut marcas = Vec::with_capacity(tanda.len());
             let mut valores: Vec<libsql::Value> = Vec::with_capacity(tanda.len() * COLUMNAS);
@@ -924,6 +1138,7 @@ pub async fn importar_productos(
                 let b = i * COLUMNAS;
                 marcas.push(format!("({})", (1..=COLUMNAS).map(|n| format!("?{}", b + n)).collect::<Vec<_>>().join(", ")));
                 let categoria = *id_categoria.get(&clave(&r.categoria)).ok_or_else(|| format!("no se encontró la categoría \"{}\"", r.categoria))?;
+                let modelo_id = r.modelo.as_deref().and_then(|m| modelo_ids.get(&clave(m)).copied());
                 valores.extend([
                     libsql::Value::Text(r.codigo.clone()),
                     libsql::Value::Text(r.nombre.clone()),
@@ -936,11 +1151,15 @@ pub async fn importar_productos(
                     libsql::Value::Integer(categoria),
                     libsql::Value::Real(r.precio_compra),
                     libsql::Value::Integer(if r.perecible { 1 } else { 0 }),
+                    modelo_id.map(libsql::Value::Integer).unwrap_or(libsql::Value::Null),
+                    r.modelo.clone().map(libsql::Value::Text).unwrap_or(libsql::Value::Null),
+                    r.talla.clone().map(libsql::Value::Text).unwrap_or(libsql::Value::Null),
+                    r.color.clone().map(libsql::Value::Text).unwrap_or(libsql::Value::Null),
                 ]);
             }
             tx.execute(
                 &format!(
-                    "INSERT INTO productos (codigo, nombre, descripcion, precio, stock, stock_minimo, unidad_medida, categoria_id, precio_compra, lleva_vencimiento)
+                    "INSERT INTO productos (codigo, nombre, descripcion, precio, stock, stock_minimo, unidad_medida, categoria_id, precio_compra, lleva_vencimiento, modelo_id, modelo_nombre, talla, color)
                      VALUES {}",
                     marcas.join(", ")
                 ),
@@ -1199,6 +1418,9 @@ mod pruebas {
             descripcion: None,
             ficha: None,
             lote: lote.map(Into::into),
+            modelo: None,
+            talla: None,
+            color: None,
             vencimiento: vence.map(Into::into),
             repuesto: None,
             compatible: None,
@@ -1236,7 +1458,7 @@ mod pruebas {
     }
 
     fn revisar_simple(filas: &[FilaImportada], existentes: &HashMap<String, Existente>, con_ficha: bool) -> Vec<Revisada> {
-        revisar(filas, existentes, &HashMap::new(), "General", "UNIDAD", false, con_ficha, "2026-10-17")
+        revisar(filas, existentes, &HashMap::new(), "General", "UNIDAD", false, con_ficha, "2026-10-17", &HashSet::new())
     }
 
     #[test]
@@ -1293,7 +1515,7 @@ mod pruebas {
     #[test]
     fn los_lotes_de_un_producto_que_ya_existe() {
         let mut existentes = HashMap::new();
-        existentes.insert("x".to_string(), Existente { id: 7, activo: true, por_lotes: true, stock: 3.0 });
+        existentes.insert("x".to_string(), Existente { id: 7, modelo_id: None, activo: true, por_lotes: true, stock: 3.0 });
         let filas = vec![
             fila(2, "X", Some(5.0), Some("L1"), Some("31/12/2027")),
             fila(3, "X", Some(2.0), Some("L2"), Some("31/12/2028")),
@@ -1327,8 +1549,8 @@ mod pruebas {
         assert_eq!((r[2].estado, r[2].perecible), ("LISTO", true));
         // Uno que ya existe: pasa a perecible solo si no le queda stock suelto.
         let mut existentes = HashMap::new();
-        existentes.insert("m1".to_string(), Existente { id: 1, activo: true, por_lotes: false, stock: 0.0 });
-        existentes.insert("m2".to_string(), Existente { id: 2, activo: true, por_lotes: false, stock: 8.0 });
+        existentes.insert("m1".to_string(), Existente { id: 1, modelo_id: None, activo: true, por_lotes: false, stock: 0.0 });
+        existentes.insert("m2".to_string(), Existente { id: 2, modelo_id: None, activo: true, por_lotes: false, stock: 8.0 });
         let mut cero = con_stock.clone();
         cero.stock = Some(0.0);
         let mut m2 = cero.clone();
@@ -1340,5 +1562,160 @@ mod pruebas {
         // Sin el módulo la ficha no cuenta y no se exige nada.
         let r = revisar_simple(&[con_stock], &HashMap::new(), false);
         assert_eq!((r[0].estado, r[0].perecible), ("LISTO", false));
+    }
+}
+
+#[cfg(test)]
+mod pruebas_tallas {
+    use super::*;
+
+    fn base(n: i64, codigo: &str, modelo: Option<&str>, talla: Option<&str>, color: Option<&str>) -> FilaImportada {
+        FilaImportada {
+            fila: n,
+            codigo: codigo.into(),
+            nombre: format!("Producto {codigo}"),
+            precio: Some(20.0),
+            stock: Some(3.0),
+            categoria: Some("Ropa".into()),
+            unidad: None,
+            precio_compra: None,
+            stock_minimo: None,
+            descripcion: None,
+            ficha: None,
+            lote: None,
+            modelo: modelo.map(Into::into),
+            talla: talla.map(Into::into),
+            color: color.map(Into::into),
+            vencimiento: None,
+            repuesto: None,
+            compatible: None,
+            precios: None,
+            libro: None,
+        }
+    }
+
+    fn correr(filas: &[FilaImportada], existentes: &HashMap<String, Existente>, modelos: &[&str]) -> Vec<Revisada> {
+        let modelos: HashSet<String> = modelos.iter().map(|m| clave(m)).collect();
+        revisar(filas, existentes, &HashMap::new(), "General", "UNIDAD", false, false, "2026-12-07", &modelos)
+    }
+
+    fn motivo(r: &Revisada) -> &str {
+        r.motivo.as_deref().unwrap_or("")
+    }
+
+    #[test]
+    fn producto_sin_tallas_se_carga_como_normal() {
+        // Modelo vacío, o modelo sin talla ni color: es un producto cualquiera.
+        let filas = vec![base(2, "A1", None, None, None), base(3, "A2", Some("Gorra"), None, None)];
+        let r = correr(&filas, &HashMap::new(), &[]);
+        assert!(r.iter().all(|x| x.estado == "LISTO"), "{:?}", r.iter().map(|x| (x.estado, motivo(x))).collect::<Vec<_>>());
+        assert_eq!(r[0].nombre, "Producto A1");
+    }
+
+    #[test]
+    fn tallas_crean_el_modelo_con_su_nombre_de_variante() {
+        let filas = vec![
+            base(2, "P-S-N", Some("Polo básico"), Some("S"), Some("Negro")),
+            base(3, "P-M-N", Some("Polo básico"), Some("M"), Some("Negro")),
+        ];
+        let r = correr(&filas, &HashMap::new(), &[]);
+        assert!(r.iter().all(|x| x.estado == "LISTO"), "{:?}", r.iter().map(|x| motivo(x)).collect::<Vec<_>>());
+        assert_eq!(r[0].nombre, nombre_variante("Polo básico", "S", "Negro"));
+        assert_eq!(r[1].modelo.as_deref(), Some("Polo básico"));
+    }
+
+    #[test]
+    fn talla_sin_modelo_es_error() {
+        let filas = vec![base(2, "X1", None, Some("M"), None)];
+        let r = correr(&filas, &HashMap::new(), &[]);
+        assert_eq!(r[0].estado, "ERROR");
+        assert!(motivo(&r[0]).starts_with("La talla o el color necesitan el Modelo"));
+    }
+
+    #[test]
+    fn modelo_que_ya_existe_se_rechaza_con_indicacion() {
+        let filas = vec![base(2, "P-S", Some("Polo básico"), Some("S"), None)];
+        let r = correr(&filas, &HashMap::new(), &["polo básico"]);
+        assert_eq!(r[0].estado, "ERROR");
+        assert!(motivo(&r[0]).contains("Editar modelo"), "{}", motivo(&r[0]));
+    }
+
+    #[test]
+    fn talla_y_color_repetidos_en_el_mismo_modelo() {
+        let filas = vec![
+            base(2, "P-1", Some("Polo"), Some("M"), Some("Rojo")),
+            base(3, "P-2", Some("Polo"), Some("m"), Some("ROJO")),
+        ];
+        let r = correr(&filas, &HashMap::new(), &[]);
+        assert!(r.iter().all(|x| x.estado == "ERROR"));
+        assert!(motivo(&r[1]).contains("ya están en la fila 2"), "{}", motivo(&r[1]));
+    }
+
+    #[test]
+    fn categoria_distinta_dentro_del_modelo_es_error() {
+        let mut otra = base(3, "P-M", Some("Polo"), Some("M"), None);
+        otra.categoria = Some("Calzado".into());
+        let filas = vec![base(2, "P-S", Some("Polo"), Some("S"), None), otra];
+        let r = correr(&filas, &HashMap::new(), &[]);
+        assert!(r.iter().all(|x| x.estado == "ERROR"));
+    }
+
+    #[test]
+    fn vencimiento_o_lote_en_ropa_con_tallas_es_error() {
+        let mut con_venc = base(2, "P-S", Some("Polo"), Some("S"), None);
+        con_venc.vencimiento = Some("31/12/2027".into());
+        let r = correr(&[con_venc, base(3, "P-M", Some("Polo"), Some("M"), None)], &HashMap::new(), &[]);
+        assert!(r.iter().all(|x| x.estado == "ERROR"));
+        assert!(motivo(&r[0]).contains("no lleva vencimiento"), "{}", motivo(&r[0]));
+
+        let mut con_lote = base(2, "P-S", Some("Polo"), Some("S"), None);
+        con_lote.lote = Some("L1".into());
+        let r = correr(&[con_lote], &HashMap::new(), &[]);
+        assert!(motivo(&r[0]).contains("no lleva lote"), "{}", motivo(&r[0]));
+    }
+
+    #[test]
+    fn una_fila_mala_invalida_todo_el_modelo_y_no_los_demas() {
+        let mut mala = base(3, "P-M", Some("Polo"), Some("M"), None);
+        mala.vencimiento = Some("31/12/2027".into());
+        let filas = vec![
+            base(2, "P-S", Some("Polo"), Some("S"), None),
+            mala,
+            base(4, "P-L", Some("Polo"), Some("L"), None),
+            base(5, "GORRA", Some("Gorra"), Some("Única"), None),
+        ];
+        let r = correr(&filas, &HashMap::new(), &[]);
+        assert_eq!(r.iter().filter(|x| x.estado == "ERROR").count(), 3);
+        assert_eq!(r[3].estado, "LISTO");
+    }
+
+    #[test]
+    fn reimportar_tallas_existentes_del_mismo_modelo_actualiza() {
+        let mut existentes = HashMap::new();
+        existentes.insert("p-s".to_string(), Existente { id: 1, modelo_id: Some(9), activo: true, por_lotes: false, stock: 2.0 });
+        existentes.insert("p-m".to_string(), Existente { id: 2, modelo_id: Some(9), activo: true, por_lotes: false, stock: 4.0 });
+        let filas = vec![base(2, "P-S", Some("Polo"), Some("S"), None), base(3, "P-M", Some("Polo"), Some("M"), None)];
+        let r = correr(&filas, &existentes, &["Polo"]);
+        assert!(r.iter().all(|x| x.estado != "ERROR"), "{:?}", r.iter().map(|x| motivo(x)).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn codigos_mezclados_entre_existentes_y_nuevos_es_error() {
+        let mut existentes = HashMap::new();
+        existentes.insert("p-s".to_string(), Existente { id: 1, modelo_id: Some(9), activo: true, por_lotes: false, stock: 2.0 });
+        let filas = vec![base(2, "P-S", Some("Polo"), Some("S"), None), base(3, "P-XL", Some("Polo"), Some("XL"), None)];
+        let r = correr(&filas, &existentes, &[]);
+        assert!(r.iter().all(|x| x.estado == "ERROR"));
+        assert!(motivo(&r[0]).contains("cada talla y color lleva un código nuevo"), "{}", motivo(&r[0]));
+    }
+
+    #[test]
+    fn mas_tallas_del_maximo_es_error() {
+        let filas: Vec<FilaImportada> = (0..=MAXIMO_VARIANTES as i64)
+            .map(|i| base(i + 2, &format!("B-{i}"), Some("Bufanda"), Some(&format!("T{i}")), None))
+            .collect();
+        let r = correr(&filas, &HashMap::new(), &[]);
+        assert!(r.iter().all(|x| x.estado == "ERROR"));
+        assert!(motivo(&r[0]).contains("el máximo es"), "{}", motivo(&r[0]));
     }
 }
