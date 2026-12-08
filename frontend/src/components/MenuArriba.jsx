@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { API_URL } from '../api/api';
-import { Store, LogOut, ChevronDown } from 'lucide-react';
+import { Store, LogOut, ChevronDown, UserRound } from 'lucide-react';
 import { etiquetaRol, gruposParaUsuario, nivelAvisoSuscripcion } from '../utils/menu';
+import PanelPerfil from './PanelPerfil';
 import './MenuArriba.css';
 
 // Módulo "Menú arriba": el mismo menú del Sidebar, en una barra horizontal.
@@ -32,8 +33,10 @@ export default function MenuArriba({
   etiquetas = {},
   modulos = [],
   insignias = {},
+  onNombreCambiado,
 }) {
   const [logoFallido, setLogoFallido] = useState(null);
+  const [perfilAbierto, setPerfilAbierto] = useState(false);
   const mostrarLogo = !!logoUrl && logoFallido !== `${logoUrl}?v=${versionLogo}`;
 
   const items = gruposParaUsuario(usuario, { restaurante, etiquetas, modulos })
@@ -199,6 +202,16 @@ export default function MenuArriba({
               <span className="ma-usuario-nombre">{usuario.nombre}</span>
               <span className="ma-usuario-rol">{etiquetaRol(usuario)}</span>
             </div>
+            <button
+              className="ma-opcion"
+              onClick={() => {
+                setAbierto(null);
+                setPerfilAbierto(true);
+              }}
+            >
+              <UserRound size={15} strokeWidth={2} />
+              <span>Mi perfil</span>
+            </button>
             <button className="ma-opcion" onClick={onLogout}>
               <LogOut size={15} strokeWidth={2} />
               <span>Cerrar sesión</span>
@@ -206,6 +219,17 @@ export default function MenuArriba({
           </div>
         )}
       </div>
+      {perfilAbierto && (
+        <PanelPerfil
+          usuario={usuario}
+          nombreTienda={nombreTienda}
+          diasRestantesSuscripcion={diasRestantesSuscripcion}
+          onLogout={onLogout}
+          onCerrar={() => setPerfilAbierto(false)}
+          onNombreCambiado={onNombreCambiado}
+          variante="arriba"
+        />
+      )}
     </header>
   );
 }

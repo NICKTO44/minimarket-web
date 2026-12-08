@@ -230,6 +230,20 @@ function App() {
   // Se pide al entrar: así un cambio vale desde la próxima vez que abra la app.
   const idUsuario = usuarioActual?.id;
   const esAdminActual = usuarioActual?.rol_id === 1;
+  // "Mi perfil": el administrador cambió su nombre. Se ve al instante y
+  // queda en la sesión guardada (al recargar sigue el nombre nuevo).
+  const actualizarNombreUsuario = (nombre) => {
+    setUsuarioActual((u) => (u ? { ...u, nombre } : u));
+    try {
+      const sesion = JSON.parse(leerGuardado(STORAGE_KEY) || 'null');
+      if (sesion?.usuario) {
+        guardarEnPestana(STORAGE_KEY, JSON.stringify({ ...sesion, usuario: { ...sesion.usuario, nombre } }));
+      }
+    } catch {
+      // Sin almacenamiento: igual queda en memoria.
+    }
+  };
+
   useEffect(() => {
     if (!logueado || !idUsuario || esAdminActual) return;
     let vigente = true;
@@ -737,6 +751,7 @@ function App() {
           onCambiarPantalla={setPantalla}
           usuario={usuarioActual}
           onLogout={handleLogout}
+          onNombreCambiado={actualizarNombreUsuario}
           nombreTienda={nombreTienda}
           diasRestantesSuscripcion={estadoSuscripcion?.dias_restantes ?? null}
           logoUrl={identidadNegocio.logo}
@@ -752,6 +767,7 @@ function App() {
         onCambiarPantalla={setPantalla}
         usuario={usuarioActual}
         onLogout={handleLogout}
+        onNombreCambiado={actualizarNombreUsuario}
         nombreTienda={nombreTienda}
         ruc={configuracionTienda?.ruc}
         diasRestantesSuscripcion={estadoSuscripcion?.dias_restantes ?? null}
@@ -1076,6 +1092,7 @@ function App() {
         onCambiarPantalla={setPantalla}
         usuario={usuarioActual}
         onLogout={handleLogout}
+        onNombreCambiado={actualizarNombreUsuario}
         nombreTienda={nombreTienda}
         diasRestantesSuscripcion={estadoSuscripcion?.dias_restantes ?? null}
         logoUrl={identidadNegocio.logo}

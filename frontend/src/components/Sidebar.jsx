@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { API_URL } from '../api/api';
 import { Store, LogOut } from 'lucide-react';
 import { etiquetaRol, gruposParaUsuario, nivelAvisoSuscripcion } from '../utils/menu';
+import PanelPerfil from './PanelPerfil';
 import './Sidebar.css';
 
 // Sidebar de computadora/tablet grande. En celular (<= 899px) se oculta y
@@ -22,7 +23,10 @@ export default function Sidebar({
   modulos = [],
   // Números sobre un módulo (p. ej. { MESAS: 2 } = 2 pedidos listos).
   insignias = {},
+  // El admin editó su nombre en "Mi perfil" (App lo guarda en la sesión).
+  onNombreCambiado,
 }) {
+  const [perfilAbierto, setPerfilAbierto] = useState(false);
   // Si la imagen del logo no carga (archivo borrado, sin conexión...),
   // se vuelve al ícono de tienda en lugar de mostrar una imagen rota.
   const [logoFallido, setLogoFallido] = useState(null);
@@ -87,19 +91,30 @@ export default function Sidebar({
         </nav>
 
         <div className="sidebar-pie">
-          <div className="sidebar-usuario">
+          <button type="button" className="sidebar-usuario" onClick={() => setPerfilAbierto(true)} title="Mi perfil">
             <span className="sidebar-usuario-avatar">{usuario.nombre.charAt(0).toUpperCase()}</span>
             <div className="sidebar-usuario-texto">
               <span className="sidebar-usuario-nombre">{usuario.nombre}</span>
               <span className="sidebar-usuario-rol">{rolLabel}</span>
             </div>
-          </div>
+          </button>
           <button className="sidebar-logout" onClick={onLogout}>
             <LogOut size={18} strokeWidth={2} />
             <span>Cerrar sesión</span>
           </button>
         </div>
       </aside>
+      {perfilAbierto && (
+        <PanelPerfil
+          usuario={usuario}
+          nombreTienda={nombreTienda}
+          diasRestantesSuscripcion={diasRestantesSuscripcion}
+          onLogout={onLogout}
+          onCerrar={() => setPerfilAbierto(false)}
+          onNombreCambiado={onNombreCambiado}
+          variante="lateral"
+        />
+      )}
     </>
   );
 }

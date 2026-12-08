@@ -26,6 +26,7 @@ import {
   nivelAvisoSuscripcion,
   PANTALLAS_ALMACEN,
 } from '../utils/menu';
+import PanelPerfil from './PanelPerfil';
 import './NavegacionMovil.css';
 
 // ============================================================
@@ -92,8 +93,10 @@ export default function NavegacionMovil({
   etiquetas = {},
   modulos = [],
   insignias = {},
+  onNombreCambiado,
 }) {
   const [masAbierto, setMasAbierto] = useState(false);
+  const [perfilAbierto, setPerfilAbierto] = useState(false);
   const [logoFallido, setLogoFallido] = useState(null);
   const tecladoAbierto = useTecladoAbierto();
 
@@ -246,11 +249,20 @@ export default function NavegacionMovil({
             ))}
 
             <div className="navm-usuario">
-              <span className="navm-avatar">{usuario.nombre.charAt(0).toUpperCase()}</span>
-              <div className="navm-usuario-texto">
-                <strong>{usuario.nombre}</strong>
-                <span>{rolLabel}</span>
-              </div>
+              <button
+                type="button"
+                className="navm-usuario-perfil"
+                onClick={() => {
+                  setMasAbierto(false);
+                  setPerfilAbierto(true);
+                }}
+              >
+                <span className="navm-avatar">{usuario.nombre.charAt(0).toUpperCase()}</span>
+                <div className="navm-usuario-texto">
+                  <strong>{usuario.nombre}</strong>
+                  <span>{rolLabel} · Mi perfil</span>
+                </div>
+              </button>
               <button type="button" className="navm-salir" onClick={onLogout}>
                 <LogOut size={16} strokeWidth={2} />
                 Salir
@@ -258,6 +270,17 @@ export default function NavegacionMovil({
             </div>
           </div>
         </div>
+      )}
+      {perfilAbierto && (
+        <PanelPerfil
+          usuario={usuario}
+          nombreTienda={nombreTienda}
+          diasRestantesSuscripcion={diasRestantesSuscripcion}
+          onLogout={onLogout}
+          onCerrar={() => setPerfilAbierto(false)}
+          onNombreCambiado={onNombreCambiado}
+          variante="movil"
+        />
       )}
     </>
   );
