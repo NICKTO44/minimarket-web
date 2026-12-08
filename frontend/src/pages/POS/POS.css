@@ -340,7 +340,9 @@
   flex-direction: column;
   padding: 16px;
   gap: 12px;
-  overflow: hidden;
+  /* Si el cobro crece (dólares, mixto, crédito), el panel baja con scroll
+     en vez de cortar el total y los botones de pago. */
+  overflow-y: auto;
   min-height: 0;
 }
 
@@ -584,7 +586,8 @@
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  min-height: 60px;
+  /* Siempre se ven al menos 2 productos; si no alcanza, el panel tiene scroll. */
+  min-height: 120px;
   border-top: 1px solid var(--pos-borde);
   border-bottom: 1px solid var(--pos-borde);
 }
@@ -2110,4 +2113,16 @@
 
 .pos-pago-dolares select {
   font: inherit;
+}
+
+.pos-total-equivale {
+  text-align: right;
+  font-size: 12.5px;
+  color: var(--pos-texto-tenue);
+  margin-top: -4px;
+}
+
+.pos-venta-modal-sub {
+  font-size: 13px;
+  color: #64748b;
 }

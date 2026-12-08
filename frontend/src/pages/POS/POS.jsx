@@ -1845,6 +1845,8 @@ export default function POS({
   // Módulo "Dólares" con caja en dólares: pago en efectivo en US$.
   const puedePagarEnDolares = monedaVenta === 'USD' && !!dolar?.cajaDolares && metodoPago === 'EFECTIVO' && !esCredito && !enCambio;
   const conPagoDolares = puedePagarEnDolares && pagoEnDolares;
+  // Comprobante en dólares (con el T.C. ya traído): los montos se muestran en US$.
+  const enDolares = monedaVenta === 'USD' && !!dolar && tipoComprobante !== 'NINGUNO' && !enCambio;
   const recibidoUsdNum = parseFloat(recibidoUsd) || 0;
   const vueltoUsd = Math.round((recibidoUsdNum - totalUsd) * 100) / 100;
 
@@ -2119,6 +2121,8 @@ export default function POS({
         venta: {
           folio: resultado.folio,
           total,
+          // Comprobante en dólares: el total en US$ y el T.C. (el total de arriba es en soles).
+          ...(enDolares ? { dolares: { total: totalUsd, tc: dolar.tc } } : {}),
           montoRecibido: conPagoDolares
             ? null
             : metodoPago === 'EFECTIVO'
@@ -2471,7 +2475,10 @@ export default function POS({
     const numeroConPais = numero.length === 9 ? `51${numero}` : numero;
 
     const comp = ultimaVentaParaImprimir.comprobante;
-    const total = ultimaVentaParaImprimir.venta.total.toFixed(2);
+    const enUsd = ultimaVentaParaImprimir.venta.dolares;
+    // "S/ 12.00" o "US$ 3.45": la moneda del comprobante.
+    const total = enUsd ? enUsd.total.toFixed(2) : ultimaVentaParaImprimir.venta.total.toFixed(2);
+    const mon = enUsd ? 'US$' : 'S/';
 
     let texto;
     if (comp?.tipo === 'FACTURA' && comp?.comprobante_id && identificadorNegocio) {
@@ -2480,19 +2487,19 @@ export default function POS({
       const numeroDoc = `${comp.serie}-${String(comp.numero).padStart(6, '0')}`;
       const urlPublica = enlaceComprobantePublico(identificadorNegocio, comp.comprobante_id, comp.clave_publica);
       const lineaA4 = comp.enlace_pdf ? `\n\nVersión A4 (PDF): ${comp.enlace_pdf}` : '';
-      texto = `Hola! Aquí tienes tu factura ${numeroDoc} por S/ ${total}.\n\nPuedes verla aquí: ${urlPublica}${lineaA4}\n\n¡Gracias por tu compra!`;
+      texto = `Hola! Aquí tienes tu factura ${numeroDoc} por ${mon} ${total}.\n\nPuedes verla aquí: ${urlPublica}${lineaA4}\n\n¡Gracias por tu compra!`;
     } else if (comp?.tipo === 'FACTURA' && comp?.enlace_pdf) {
       // Sin página pública disponible: el A4 oficial real de FacturaLibre.
       const numeroDoc = `${comp.serie}-${String(comp.numero).padStart(6, '0')}`;
-      texto = `Hola! Aquí tienes tu factura ${numeroDoc} por S/ ${total}.\n\nPuedes verla aquí: ${comp.enlace_pdf}\n\n¡Gracias por tu compra!`;
+      texto = `Hola! Aquí tienes tu factura ${numeroDoc} por ${mon} ${total}.\n\nPuedes verla aquí: ${comp.enlace_pdf}\n\n¡Gracias por tu compra!`;
     } else if (comp?.tipo === 'BOLETA' && comp?.comprobante_id && identificadorNegocio) {
       // Boleta: nuestra propia página pública, en formato ticket (no el
       // A4 genérico de FacturaLibre) — mismo QR real, otro formato.
       const numeroDoc = `${comp.serie}-${String(comp.numero).padStart(6, '0')}`;
       const urlPublica = enlaceComprobantePublico(identificadorNegocio, comp.comprobante_id, comp.clave_publica);
-      texto = `Hola! Aquí tienes tu boleta ${numeroDoc} por S/ ${total}.\n\nPuedes verla aquí: ${urlPublica}\n\n¡Gracias por tu compra!`;
+      texto = `Hola! Aquí tienes tu boleta ${numeroDoc} por ${mon} ${total}.\n\nPuedes verla aquí: ${urlPublica}\n\n¡Gracias por tu compra!`;
     } else {
-      texto = `Hola! Gracias por tu compra. Total: S/ ${total} — Venta ${ultimaVentaParaImprimir.venta.folio}.`;
+      texto = `Hola! Gracias por tu compra. Total: ${mon} ${total} — Venta ${ultimaVentaParaImprimir.venta.folio}.`;
     }
 
     window.open(`https://wa.me/${numeroConPais}?text=${encodeURIComponent(texto)}`, '_blank');
@@ -2996,7 +3003,7 @@ export default function POS({
               {monedaVenta === 'USD' && (
                 <p className="pos-aviso-dolares">
                   {dolar
-                    ? `${tipoComprobante === 'FACTURA' ? 'Factura' : 'Boleta'} en dólares: US$ ${totalUsd.toFixed(2)} (T.C. ${dolar.tc.toFixed(3)}). Se cobra en soles: S/ ${total.toFixed(2)}${dolar.cajaDolares ? ' o en efectivo en dólares' : ''}.`
+                    ? `${tipoComprobante === 'FACTURA' ? 'Factura' : 'Boleta'} en US$ · T.C. ${dolar.tc.toFixed(3)} · equivale a S/ ${total.toFixed(2)}`
                     : 'Trayendo el tipo de cambio de hoy…'}
                 </p>
               )}
@@ -3417,8 +3424,13 @@ export default function POS({
               )}
               <div className="pos-total-row">
                 <span>Total</span>
-                <span className="pos-total-monto">S/ {total.toFixed(2)}</span>
+                <span className="pos-total-monto">{enDolares ? `US$ ${totalUsd.toFixed(2)}` : `S/ ${total.toFixed(2)}`}</span>
               </div>
+              {enDolares && (
+                <div className="pos-total-equivale">
+                  {conPagoDolares ? 'Paga en efectivo en dólares' : `Se cobra en soles: S/ ${total.toFixed(2)}`}
+                </div>
+              )}
             </>
           )}
 
@@ -3767,7 +3779,11 @@ export default function POS({
                     ? aCobrar > 0
                       ? `Entregar · cobrar saldo S/ ${aCobrar.toFixed(2)}`
                       : 'Entregar pedido (ya pagado)'
-                    : `Cobrar S/ ${total.toFixed(2)}`}
+                    : enDolares
+                      ? conPagoDolares
+                        ? `Cobrar US$ ${totalUsd.toFixed(2)}`
+                        : `Cobrar S/ ${total.toFixed(2)} · US$ ${totalUsd.toFixed(2)}`
+                      : `Cobrar S/ ${total.toFixed(2)}`}
           </button>
         </div>
       </div>
@@ -4029,8 +4045,36 @@ export default function POS({
 
             <div className="pos-venta-modal-linea">
               <span>{ultimaVentaParaImprimir.venta.cambioPrenda ? 'Lo que se lleva' : 'Total'}</span>
-              <strong>S/ {ultimaVentaParaImprimir.venta.total.toFixed(2)}</strong>
+              <strong>
+                {ultimaVentaParaImprimir.venta.dolares
+                  ? `US$ ${ultimaVentaParaImprimir.venta.dolares.total.toFixed(2)}`
+                  : `S/ ${ultimaVentaParaImprimir.venta.total.toFixed(2)}`}
+              </strong>
             </div>
+            {ultimaVentaParaImprimir.venta.dolares && (
+              <>
+                <div className="pos-venta-modal-linea pos-venta-modal-sub">
+                  <span>Equivale a (T.C. {ultimaVentaParaImprimir.venta.dolares.tc.toFixed(3)})</span>
+                  <span>S/ {ultimaVentaParaImprimir.venta.total.toFixed(2)}</span>
+                </div>
+                {ultimaVentaParaImprimir.venta.pagoDolares && (
+                  <>
+                    <div className="pos-venta-modal-linea pos-venta-modal-sub">
+                      <span>Recibido</span>
+                      <span>US$ {ultimaVentaParaImprimir.venta.pagoDolares.recibido.toFixed(2)}</span>
+                    </div>
+                    <div className="pos-venta-modal-linea pos-venta-modal-sub">
+                      <span>Vuelto</span>
+                      <span>
+                        {ultimaVentaParaImprimir.venta.pagoDolares.vueltoEn === 'PEN'
+                          ? `S/ ${ultimaVentaParaImprimir.venta.pagoDolares.vueltoSoles.toFixed(2)}`
+                          : `US$ ${ultimaVentaParaImprimir.venta.pagoDolares.vuelto.toFixed(2)}`}
+                      </span>
+                    </div>
+                  </>
+                )}
+              </>
+            )}
             {ultimaVentaParaImprimir.venta.cambioPrenda && (
               <>
                 <div className="pos-venta-modal-linea">
