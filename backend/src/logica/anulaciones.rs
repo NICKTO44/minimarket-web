@@ -92,7 +92,8 @@ pub fn armar_resumen_anulacion(original: &Value, identificador: &str, hoy: &str,
         "correlativo": correlativo_de(identificador),
         "fecGeneracion": format!("{}T00:00:00-05:00", fecha_documento(original)),
         "fecResumen": format!("{}T{}-05:00", hoy, hora),
-        "moneda": "PEN",
+        // Misma moneda que la boleta que se anula (US$ con el módulo DOLARES).
+        "moneda": original["tipoMoneda"].as_str().filter(|m| !m.trim().is_empty()).unwrap_or("PEN"),
         "company": original["company"].clone(),
         "details": [{
             "tipoDoc": texto(&original["tipoDoc"]),

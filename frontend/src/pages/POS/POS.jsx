@@ -49,6 +49,8 @@ import { opcionesDePrecio, usePreciosVenta } from '../../utils/tresPrecios';
 import VentaTabla, { ResultadosTabla } from './VentaTabla';
 import { BotonFueraInventario, EtiquetaFueraInventario, FormularioFueraInventario } from './FueraInventario';
 import { esFueraInventario, fueraParaEnviar } from '../../utils/fueraInventario';
+import { solesDeFijo, totalEnDolares } from '../../utils/moneda';
+import { hoyLima as hoyEnLima } from '../../utils/formato';
 import { etiquetaRol } from '../../utils/menu';
 import { codigosDeVenta, precioSinIgv } from '../../utils/codigosVenta';
 import { deEditorial, resumenLibro, textoLibro, useFichasLibro, valoresDe } from '../../utils/libros';
@@ -394,6 +396,8 @@ export default function POS({
   // Módulo "Cargos rápidos": vaso, bolsa, servicio... como botones al cobrar,
   // con los primeros gratis por venta o agregados solos en un horario.
   cargosRapidos = false,
+  // Módulo "Dólares": la boleta o factura puede salir en US$.
+  dolares = false,
   // Lubricentro: placa y kilometraje en la venta, paquetes y el cobro de
   // una orden de servicio (viene de Órdenes de servicio).
   vehiculos = false,
@@ -659,6 +663,62 @@ export default function POS({
   const [buscandoCliente, setBuscandoCliente] = useState(false);
   const [sinResultadosCliente, setSinResultadosCliente] = useState(false);
   const [tipoComprobante, setTipoComprobante] = useState('BOLETA');
+  // Módulo "Dólares": moneda del comprobante y lo que se necesita para
+  // venderlo en US$ ({ tc, tcCobro, fijos }), que se trae al elegir dólares.
+  const [monedaVenta, setMonedaVenta] = useState('PEN');
+  const [dolar, setDolar] = useState(null);
+  // Caja en dólares: el cliente paga en efectivo en US$ (vuelto en US$ o S/).
+  const [pagoEnDolares, setPagoEnDolares] = useState(false);
+  const [recibidoUsd, setRecibidoUsd] = useState('');
+  const [vueltoEn, setVueltoEn] = useState('USD');
+  useEffect(() => {
+    if (!dolares || monedaVenta !== 'USD' || dolar) return;
+    let vigente = true;
+    Promise.all([api.dolaresTipoCambio(hoyEnLima()), api.dolaresConfiguracion(), api.dolaresPrecios().catch(() => ({}))])
+      .then(([tc, cfg, fijos]) => {
+        if (!vigente) return;
+        const margen = cfg.tc_cobro === 'PROPIO' ? Number(cfg.tc_cobro_margen) || 0 : 0;
+        setDolar({
+          tc: tc.venta,
+          tcCobro: Math.round((tc.venta + margen) * 1000) / 1000,
+          fijos: cfg.precio_fijo_usd ? fijos || {} : {},
+          cajaDolares: !!cfg.caja_dolares,
+        });
+      })
+      .catch((e) => {
+        if (!vigente) return;
+        setMonedaVenta('PEN');
+        setMensaje({ tipo: 'error', texto: `No se puede vender en dólares ahora: ${e.message}` });
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [dolares, monedaVenta, dolar]);
+  // Precio fijo en US$: en dólares, esa línea se cobra en soles al precio fijo
+  // por el T.C. de cobro; al volver a soles, recupera su precio de siempre.
+  const lineasEnCarrito = carrito.length;
+  useEffect(() => {
+    if (!dolares) return;
+    setCarrito((prev) => {
+      let cambio = false;
+      const siguiente = prev.map((i) => {
+        const fijo = monedaVenta === 'USD' && dolar && !i.presentacion && !esFueraInventario(i) ? dolar.fijos?.[i.id] : null;
+        if (fijo != null) {
+          const soles = solesDeFijo(fijo, dolar.tcCobro);
+          if (Math.abs(i.precio - soles) < 0.001) return i;
+          cambio = true;
+          return { ...i, precio: soles, precioSinDolar: i.precioSinDolar ?? i.precio };
+        }
+        if (i.precioSinDolar != null) {
+          cambio = true;
+          const { precioSinDolar, ...resto } = i;
+          return { ...resto, precio: precioSinDolar };
+        }
+        return i;
+      });
+      return cambio ? siguiente : prev;
+    });
+  }, [dolares, monedaVenta, dolar, lineasEnCarrito, setCarrito]);
   // Producto por pie tablar cuya calculadora está abierta (módulo Medidas).
   const [productoAMedir, setProductoAMedir] = useState(null);
   // Producto por kilos, litros o metros: se pregunta cuánto antes de agregarlo.
@@ -832,6 +892,8 @@ export default function POS({
   };
 
   const cambiarTipoComprobante = (tipo) => {
+    // Sin boleta ni factura no hay comprobante en dólares.
+    if (tipo === 'NINGUNO') setMonedaVenta('PEN');
     setTipoComprobante(tipo);
     setCliente(null);
     setMostrarBusquedaCliente(false);
@@ -1654,6 +1716,18 @@ export default function POS({
     }
   };
 
+  // Módulo "Dólares": total en US$ del comprobante (el cobro sigue en soles).
+  const totalUsd = useMemo(
+    () =>
+      monedaVenta === 'USD' && dolar
+        ? totalEnDolares(
+            carrito.map((i) => ({ id: i.id, precio: i.precio, cantidad: i.cantidad, descuentoMonto: i.descuentoMonto || 0, fuera: esFueraInventario(i) })),
+            dolar
+          )
+        : 0,
+    [carrito, monedaVenta, dolar]
+  );
+
   // Cada línea se redondea al céntimo (igual que el servidor): con
   // cantidades enteras da lo mismo que antes; con decimales evita totales
   // como 144.9855.
@@ -1767,11 +1841,19 @@ export default function POS({
     (tipoComprobante === 'BOLETA' && !boletaSinClientePermitida) || tipoComprobante === 'FACTURA' || esCredito;
   const clienteEsOpcionalVisible = tipoComprobante === 'NINGUNO' && !esCredito;
 
+  // Módulo "Dólares" con caja en dólares: pago en efectivo en US$.
+  const puedePagarEnDolares = monedaVenta === 'USD' && !!dolar?.cajaDolares && metodoPago === 'EFECTIVO' && !esCredito && !enCambio;
+  const conPagoDolares = puedePagarEnDolares && pagoEnDolares;
+  const recibidoUsdNum = parseFloat(recibidoUsd) || 0;
+  const vueltoUsd = Math.round((recibidoUsdNum - totalUsd) * 100) / 100;
+
   const puedeCobrar =
     carrito.length > 0 &&
     !procesando &&
     (!clienteEsObligatorio || cliente) &&
-    (metodoPago !== 'EFECTIVO' || sinVuelto || ((enCambio || adelantoEncargo > 0) && aCobrar === 0) || parseFloat(montoRecibido) >= aCobrar) &&
+    (conPagoDolares
+      ? recibidoUsdNum > 0 && vueltoUsd >= -0.005
+      : metodoPago !== 'EFECTIVO' || sinVuelto || ((enCambio || adelantoEncargo > 0) && aCobrar === 0) || parseFloat(montoRecibido) >= aCobrar) &&
     !totalMenorQueAdelanto &&
     (!encargoEnVenta || !esMixto) &&
     (!esCredito || adelantoValido) &&
@@ -1901,6 +1983,10 @@ export default function POS({
       });
       return; // no se crea la venta -- el carrito queda intacto
     }
+    if (monedaVenta === 'USD' && !dolar) {
+      setMensaje({ tipo: 'error', texto: 'Espera a que cargue el tipo de cambio para vender en dólares.' });
+      return;
+    }
     setProcesando(true);
     setMensaje(null);
     try {
@@ -1908,7 +1994,9 @@ export default function POS({
       // sin internet (no al crédito, ni una cotización, un cambio, una mesa,
       // un encargo o una orden: esas necesitan datos al día del servidor).
       const sePuedeSinConexion =
-        sinConexion && !esCredito && !cotizacionEnVenta && !enCambio && !cobrandoPedido && !encargoEnVenta && !ordenEnVenta;
+        sinConexion && !esCredito && !cotizacionEnVenta && !enCambio && !cobrandoPedido && !encargoEnVenta && !ordenEnVenta &&
+        // En dólares necesita el tipo de cambio del servidor: no se guarda sin internet.
+        monedaVenta !== 'USD';
       // Cliente registrado sin internet: si ya hay conexión, se crea ahora.
       let clienteVenta = cliente;
       if (sinConexion && clienteVenta?.pendiente) {
@@ -1951,9 +2039,18 @@ export default function POS({
               },
             }
           : {}),
-        monto_recibido:
-          metodoPago === 'EFECTIVO' ? (sinVuelto ? aCobrar : parseFloat(montoRecibido) || aCobrar) : mixtoConEfectivo ? recibidoNum : null,
-        cambio: metodoPago === 'EFECTIVO' || mixtoConEfectivo ? cambio : null,
+        monto_recibido: conPagoDolares
+          ? aCobrar
+          : metodoPago === 'EFECTIVO'
+            ? sinVuelto
+              ? aCobrar
+              : parseFloat(montoRecibido) || aCobrar
+            : mixtoConEfectivo
+              ? recibidoNum
+              : null,
+        cambio: conPagoDolares ? 0 : metodoPago === 'EFECTIVO' || mixtoConEfectivo ? cambio : null,
+        // Pagado en efectivo en dólares: el servidor lo pasa a la caja en dólares.
+        ...(conPagoDolares ? { pago_dolares: { recibido: recibidoUsdNum, vuelto_en: vueltoEn } } : {}),
         usuario_id: usuario.id,
         cliente_id: clienteVenta?.id || null,
         pago_efectivo: esMixto ? mixtoEfectivo : null,
@@ -1969,6 +2066,8 @@ export default function POS({
         ...(encargoEnVenta ? { encargo_id: encargoEnVenta.id } : {}),
         // Lo que no está en inventario: solo si hay (si no, la venta va como siempre).
         ...(carrito.some(esFueraInventario) ? { fuera_inventario: fueraParaEnviar(carrito) } : {}),
+        // Módulo "Dólares": boleta o factura en US$ (el cobro sigue en soles).
+        ...(monedaVenta === 'USD' ? { moneda: 'USD' } : {}),
         // Código de la venta: si se corta la respuesta y se guarda para subirla
         // después, el servidor reconoce que ya había entrado.
         ...(sePuedeSinConexion ? { uuid_local: nuevoCodigo() } : {}),
@@ -2019,9 +2118,27 @@ export default function POS({
         venta: {
           folio: resultado.folio,
           total,
-          montoRecibido:
-            metodoPago === 'EFECTIVO' ? (sinVuelto ? aCobrar : parseFloat(montoRecibido) || aCobrar) : mixtoConEfectivo ? recibidoNum : null,
-          cambio: metodoPago === 'EFECTIVO' || mixtoConEfectivo ? cambio : null,
+          montoRecibido: conPagoDolares
+            ? null
+            : metodoPago === 'EFECTIVO'
+              ? sinVuelto
+                ? aCobrar
+                : parseFloat(montoRecibido) || aCobrar
+              : mixtoConEfectivo
+                ? recibidoNum
+                : null,
+          cambio: conPagoDolares ? null : metodoPago === 'EFECTIVO' || mixtoConEfectivo ? cambio : null,
+          // Pagado en dólares: lo recibido y el vuelto (en US$ o en soles) para el ticket.
+          ...(conPagoDolares
+            ? {
+                pagoDolares: {
+                  recibido: recibidoUsdNum,
+                  vuelto: Math.max(0, vueltoUsd),
+                  vueltoEn,
+                  vueltoSoles: Math.round(Math.max(0, vueltoUsd) * dolar.tcCobro * 100) / 100,
+                },
+              }
+            : {}),
           metodoPago,
           // Cambio de prenda: lo devuelto, lo que valía y la diferencia.
           cambioPrenda: enCambio
@@ -2066,6 +2183,8 @@ export default function POS({
           nombre: i.detalle ? `${i.nombre} (${i.detalle})` : i.nombre,
           cantidad: i.cantidad,
           precio: i.precio,
+          // Lo de afuera va al final del comprobante (para los montos en US$).
+          ...(esFueraInventario(i) ? { fuera: true } : {}),
           // Solo las líneas con descuento (p. ej. de un paquete) lo muestran.
           ...(i.descuentoMonto > 0 ? { descuento: i.descuentoMonto, motivoDescuento: i.paquete ? `Desc. ${i.paquete.nombre}` : i.descPropio?.gratis ? `${i.descPropio.gratis} gratis` : i.descPropio ? `Desc. ${textoDescuento(i.descPropio)}` : null } : {}),
           // Venta en tabla: código interno y precio sin IGV (de lo cobrado) en el ticket y la hoja.
@@ -2146,6 +2265,10 @@ export default function POS({
       setMostrarBusquedaCliente(false);
       setBusquedaCliente('');
       setTipoComprobante(facturacionConfigurada ? 'BOLETA' : 'NINGUNO');
+      // La siguiente venta vuelve a soles (el dólar se elige venta por venta).
+      setMonedaVenta('PEN');
+      setPagoEnDolares(false);
+      setRecibidoUsd('');
       setConDetraccion(true);
       setTelefonoWhatsapp('');
       setTelefonoGuardado(false);
@@ -2849,6 +2972,26 @@ export default function POS({
               </span>
             </label>
           )}
+          {dolares && tipoComprobante !== 'NINGUNO' && (
+            <div className="pos-moneda">
+              <span className="pos-comprobante-label">Moneda</span>
+              <div className="pos-comprobante-opciones">
+                <button className={monedaVenta === 'PEN' ? 'activo' : ''} onClick={() => setMonedaVenta('PEN')}>
+                  Soles (S/)
+                </button>
+                <button className={monedaVenta === 'USD' ? 'activo' : ''} onClick={() => setMonedaVenta('USD')}>
+                  Dólares (US$)
+                </button>
+              </div>
+              {monedaVenta === 'USD' && (
+                <p className="pos-aviso-dolares">
+                  {dolar
+                    ? `${tipoComprobante === 'FACTURA' ? 'Factura' : 'Boleta'} en dólares: US$ ${totalUsd.toFixed(2)} (T.C. ${dolar.tc.toFixed(3)}). Se cobra en soles: S/ ${total.toFixed(2)}${dolar.cajaDolares ? ' o en efectivo en dólares' : ''}.`
+                    : 'Trayendo el tipo de cambio de hoy…'}
+                </p>
+              )}
+            </div>
+          )}
           {tipoComprobante === 'NINGUNO' && (
             <p className="pos-aviso-nota-simple">
               ⚠️ Sin comprobante tributario. Emitir ventas reales sin boleta/factura puede constituir
@@ -3495,7 +3638,39 @@ export default function POS({
             </div>
           )}
 
-          {metodoPago === 'EFECTIVO' && !sinVuelto && !(enCambio && (aCobrar === 0 || carrito.length === 0)) && !(adelantoEncargo > 0 && aCobrar === 0) && (
+          {puedePagarEnDolares && (
+            <div className="pos-pago-dolares">
+              <label>
+                <input type="checkbox" checked={pagoEnDolares} onChange={(e) => setPagoEnDolares(e.target.checked)} /> El cliente paga
+                en efectivo en dólares
+              </label>
+              {pagoEnDolares && (
+                <div className="pos-efectivo">
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder={`Recibe US$ (total US$ ${totalUsd.toFixed(2)})`}
+                    value={recibidoUsd}
+                    onChange={(e) => setRecibidoUsd(e.target.value)}
+                  />
+                  <select value={vueltoEn} onChange={(e) => setVueltoEn(e.target.value)} aria-label="Vuelto en">
+                    <option value="USD">Vuelto en dólares</option>
+                    <option value="PEN">Vuelto en soles</option>
+                  </select>
+                  <span className="pos-cambio">
+                    Vuelto:{' '}
+                    {vueltoUsd < 0
+                      ? `faltan US$ ${(-vueltoUsd).toFixed(2)}`
+                      : vueltoEn === 'PEN'
+                        ? `S/ ${(Math.round(vueltoUsd * dolar.tcCobro * 100) / 100).toFixed(2)}`
+                        : `US$ ${vueltoUsd.toFixed(2)}`}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+          {metodoPago === 'EFECTIVO' && !conPagoDolares && !sinVuelto && !(enCambio && (aCobrar === 0 || carrito.length === 0)) && !(adelantoEncargo > 0 && aCobrar === 0) && (
             <div className="pos-efectivo">
               <input
                 type="number"

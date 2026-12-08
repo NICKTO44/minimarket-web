@@ -48,6 +48,16 @@ pub struct NuevaCompraRequest {
     pub tipo_comprobante: Option<String>,
     pub notas: Option<String>,
     pub usuario_id: i64,
+    /// Módulo DOLARES: "PEN" (de siempre) o "USD". En US$, los precios y el
+    /// descuento vienen en dólares y se guardan convertidos a soles.
+    #[serde(default)]
+    pub moneda: Option<String>,
+    /// Solo en US$: el escrito en el comprobante; vacío = el oficial de su fecha.
+    #[serde(default)]
+    pub tipo_cambio: Option<f64>,
+    /// Solo en US$: fecha de emisión de la factura del proveedor ("AAAA-MM-DD").
+    #[serde(default)]
+    pub fecha_comprobante: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -90,6 +100,11 @@ pub struct CompraResumen {
     pub unidades_danadas: f64,
     pub unidades_ya_devueltas: f64,
     pub unidades_faltantes: f64,
+    /// "PEN" o "USD" (módulo DOLARES). En US$: total_moneda y tipo_cambio.
+    pub moneda: String,
+    pub tipo_cambio: Option<f64>,
+    pub total_moneda: Option<f64>,
+    pub fecha_comprobante: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -104,6 +119,8 @@ pub struct DetalleCompraItem {
     pub cantidad_recibida: f64,
     pub cantidad_conforme: f64,
     pub precio_compra: f64,
+    /// En una compra en US$: el precio unitario en dólares.
+    pub precio_moneda: Option<f64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -113,6 +130,10 @@ pub struct CompraDetalle {
     pub proveedor_nombre: String,
     pub estado: String,
     pub items: Vec<DetalleCompraItem>,
+    pub moneda: String,
+    pub tipo_cambio: Option<f64>,
+    pub total_moneda: Option<f64>,
+    pub fecha_comprobante: Option<String>,
 }
 #[derive(Debug, Deserialize)]
 pub struct ItemDevolucionProveedor {

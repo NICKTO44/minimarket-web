@@ -10,6 +10,7 @@ import QRCode from 'qrcode';
 import { desgloseDeComprobante, etiquetaTasa } from './igv';
 import { formatoCantidad, formatoPrecio, subtotalLinea } from './medidas';
 import { montoEnLetras } from './numeroALetras';
+import { enDolares, itemsEnMoneda } from './moneda';
 import { sucursalActual } from './establecimiento';
 import { construirCadenaQrSunat } from './qrSunat';
 import { NOMBRE_DOCUMENTO, lugarDeGuia, motivoDeGuia, numeroConCeros } from './guiaTexto';
@@ -224,16 +225,22 @@ function armarPdf(dibujo, alto, titulo, imagen = null) {
 }
 
 const soles = (monto) => `S/.${Number(monto).toFixed(2)}`;
+const dolares = (monto) => `US$${Number(monto).toFixed(2)}`;
 
 /**
  * PDF del ticket de una venta. Recibe lo mismo que <Recibo>, más `fecha`
  * (texto ya listo para mostrar).
  * Devuelve { bytes, nombre } con el archivo y un nombre sugerido.
  */
-export function pdfDeVenta({ venta, items, comprobante, cliente, nombreTienda, razonSocial = null, direccion, telefono, ruc, cajero, etiquetaCajero = 'Cajero', fecha, vendedor = null, logoImagen = null }) {
+export function pdfDeVenta({ venta, items: itemsVenta, comprobante, cliente, nombreTienda, razonSocial = null, direccion, telefono, ruc, cajero, etiquetaCajero = 'Cajero', fecha, vendedor = null, logoImagen = null }) {
   // Formato clásico (igual que Recibo.jsx): sin hora, "Vendedor" y teléfono del cliente.
   const clasico = comprobanteClasico();
   const esComprobante = !!comprobante;
+  // Módulo "Dólares": comprobante en US$ (igual que Recibo.jsx). Lo cobrado
+  // y el vuelto siguen en soles.
+  const usd = enDolares(comprobante);
+  const monto = usd ? dolares : soles;
+  const items = itemsEnMoneda(itemsVenta, comprobante);
   // Correlativo de 8 dígitos, igual que el ticket impreso (Recibo.jsx).
   const numeroDocumento = comprobante ? `${comprobante.serie}-${String(comprobante.numero).padStart(8, '0')}` : null;
   const encabezado = comprobante
@@ -289,7 +296,7 @@ export function pdfDeVenta({ venta, items, comprobante, cliente, nombreTienda, r
 
   l.fila('Venta', venta.folio);
   if (fecha) l.fila(esFactura ? 'Emisión' : 'Fecha', clasico ? soloFecha(fecha) : fecha);
-  l.fila('Moneda', 'SOLES');
+  l.fila('Moneda', usd ? 'DÓLARES AMERICANOS' : 'SOLES');
   // Formato clásico: la forma de pago va una sola vez, abajo (Contado / Crédito).
   if (esFactura && !clasico) l.fila('Forma de pago', venta.credito || venta.metodoPago === 'CREDITO' ? 'CRÉDITO' : 'CONTADO');
   if (clasico && (vendedor || cajero)) l.fila('Vendedor', vendedor || cajero);
@@ -304,7 +311,10 @@ export function pdfDeVenta({ venta, items, comprobante, cliente, nombreTienda, r
         [item.codigo && `Cód. ${item.codigo}`, item.sinIgv != null && `P. sin IGV S/.${Number(item.sinIgv).toFixed(2)}`].filter(Boolean).join(' · ')
       );
     }
-    l.fila(`${formatoCantidad(item.cantidad)} x S/.${formatoPrecio(item.precio)}`, soles(subtotalLinea(item.precio, item.cantidad)));
+    l.fila(
+      `${formatoCantidad(item.cantidad)} x ${usd ? 'US$' : 'S/.'}${formatoPrecio(item.precio)}`,
+      monto(item.totalMoneda ?? subtotalLinea(item.precio, item.cantidad))
+    );
     l.espacio(2);
   }
   l.linea();
@@ -313,17 +323,18 @@ export function pdfDeVenta({ venta, items, comprobante, cliente, nombreTienda, r
 
   if (esComprobante) {
     l.linea();
-    l.fila('Op. Gravada', soles(desglose.gravadas));
-    if (desglose.exoneradas > 0) l.fila('Op. Exonerada', soles(desglose.exoneradas));
-    if (desglose.inafectas > 0) l.fila('Op. Inafecta', soles(desglose.inafectas));
-    l.fila(`IGV (${etiquetaTasa(desglose.tasa)}%)`, soles(desglose.igv));
+    l.fila('Op. Gravada', monto(desglose.gravadas));
+    if (desglose.exoneradas > 0) l.fila('Op. Exonerada', monto(desglose.exoneradas));
+    if (desglose.inafectas > 0) l.fila('Op. Inafecta', monto(desglose.inafectas));
+    l.fila(`IGV (${etiquetaTasa(desglose.tasa)}%)`, monto(desglose.igv));
   }
 
   l.linea({ doble: true });
-  l.fila('TOTAL', soles(total), { tam: 12, negrita: true });
+  l.fila('TOTAL', monto(total), { tam: 12, negrita: true });
   if (esComprobante) {
     l.espacio(2);
-    l.parrafo(`SON: ${montoEnLetras(total)}`);
+    l.parrafo(`SON: ${montoEnLetras(total, usd ? 'USD' : 'PEN')}`);
+    if (usd && comprobante.tipo_cambio > 0) l.fila(`T.C. ${Number(comprobante.tipo_cambio).toFixed(3)}`, `Equivale a ${soles(venta?.total > 0 ? Number(venta.total) : total * comprobante.tipo_cambio)}`);
   }
 
   if (detraccion) {
@@ -331,7 +342,7 @@ export function pdfDeVenta({ venta, items, comprobante, cliente, nombreTienda, r
     l.parrafo('OPERACIÓN SUJETA A DETRACCIÓN', { negrita: true });
     l.fila(`Detracción (${formatoCantidad(detraccion.detraccion_porcentaje)}%)`, soles(detraccion.detraccion_monto));
     if (detraccion.detraccion_cuenta) l.fila('Cta. Bco. de la Nación', detraccion.detraccion_cuenta);
-    l.fila('Neto a pagar', soles(total - detraccion.detraccion_monto));
+    if (!usd) l.fila('Neto a pagar', soles(total - detraccion.detraccion_monto));
   }
 
   // Con qué pagó el cliente (igual que el ticket impreso, ver Recibo.jsx).

@@ -98,6 +98,8 @@ export const MODULO_MAYOR_ELEGIBLE = 'MAYOR_ELEGIBLE';
 export const MODULO_CARGOS_RAPIDOS = 'CARGOS_RAPIDOS';
 // Avisos de Yape y Plin: la app Monspeet avisa en voz alta cada pago recibido.
 export const MODULO_AVISOS_PAGO = 'AVISOS_PAGO';
+// Dólares: compras, ventas, comprobantes y caja en US$ (el sistema sigue en soles).
+export const MODULO_DOLARES = 'DOLARES';
 // Módulos que se usan solo desde el plan Comercial (Comercial y Pro), igual
 // que MODULOS_DESDE_COMERCIAL en logica/plan.rs (el servidor es el que manda).
 export const MODULOS_DESDE_COMERCIAL = [MODULO_AVISOS_PAGO];
@@ -133,7 +135,7 @@ export function alternarConDependencias(modulos, valor) {
   return necesita && !nuevos.includes(necesita) ? [...nuevos, necesita] : nuevos;
 }
 // Módulos que no dependen del rubro: al cambiar de rubro se conservan.
-export const MODULOS_SIN_RUBRO = [MODULO_GANANCIAS, MODULO_PRECIO_VENTA, MODULO_VENTA_SIN_CONEXION, MODULO_COMPROBANTE_CLASICO, MODULO_LOGO_TICKET, MODULO_IMPRESION_DIRECTA, MODULO_CATALOGO, MODULO_VARIAS_CAJAS, MODULO_INGRESO_RAPIDO, MODULO_COMPRA_PESO, MODULO_COMPRA_EXCEL, MODULO_SIN_VUELTO, MODULO_CREDITOS_POR_CLIENTE, MODULO_DESCUENTO_VENTA, MODULO_CODIGOS_BARRAS, MODULO_AJUSTES_KARDEX, MODULO_MAYOR_ELEGIBLE, MODULO_CARGOS_RAPIDOS, MODULO_AVISOS_PAGO];
+export const MODULOS_SIN_RUBRO = [MODULO_GANANCIAS, MODULO_PRECIO_VENTA, MODULO_VENTA_SIN_CONEXION, MODULO_COMPROBANTE_CLASICO, MODULO_LOGO_TICKET, MODULO_IMPRESION_DIRECTA, MODULO_CATALOGO, MODULO_VARIAS_CAJAS, MODULO_INGRESO_RAPIDO, MODULO_COMPRA_PESO, MODULO_COMPRA_EXCEL, MODULO_SIN_VUELTO, MODULO_CREDITOS_POR_CLIENTE, MODULO_DESCUENTO_VENTA, MODULO_CODIGOS_BARRAS, MODULO_AJUSTES_KARDEX, MODULO_MAYOR_ELEGIBLE, MODULO_CARGOS_RAPIDOS, MODULO_AVISOS_PAGO, MODULO_DOLARES];
 
 // Módulos que ya existen (los nuevos se agregan aquí cuando estén listos).
 export const MODULOS = [
@@ -411,6 +413,12 @@ export const MODULOS = [
     label: 'Avisos de Yape y Plin',
     descripcion:
       'Para no caer en capturas falsas: con la app Monspeet en el celular donde llegan los Yape (aunque esté lejos de la tienda), cada pago que entra suena al instante en el celular de la tienda: "Carlos te yapeó 2 soles", con el código de seguridad. Los celulares se vinculan desde la app y se ven en Configuración → Avisos de Yape y Plin.',
+  },
+  {
+    valor: MODULO_DOLARES,
+    label: 'Dólares (compras y ventas en US$)',
+    descripcion:
+      'Para negocios que compran o venden en dólares. Compras: eliges "Dólares", pones la fecha de la factura y el sistema trae solo el tipo de cambio oficial de esa fecha; el costo queda en soles. Ventas: en el POS eliges "Dólares" y la boleta o factura sale en US$ a SUNAT (ticket, A4 y A5 con "SON … DÓLARES AMERICANOS"); los productos pueden tener un precio fijo en US$. Con "Caja en dólares", el cliente puede pagar en efectivo en US$ (vuelto en dólares o soles) y esos dólares se cuadran aparte al cerrar la caja. Tu caja, ganancias y reportes siguen en soles. Las opciones se eligen en Configuración → Dólares.',
   },
   {
     valor: MODULO_MAYOR_ELEGIBLE,

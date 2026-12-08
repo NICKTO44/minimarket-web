@@ -298,6 +298,8 @@ export default function Comprobantes({ usuario, nombreTienda = 'Mi Minimarket', 
     const numeroConPais = numero.length === 9 ? `51${numero}` : numero;
     const comp = enviandoWhatsapp;
 
+    // Módulo "Dólares": un comprobante en US$ se manda con su monto en dólares.
+    const importe = comp.moneda === 'USD' && comp.monto_moneda != null ? `US$ ${comp.monto_moneda.toFixed(2)}` : `S/ ${comp.monto.toFixed(2)}`;
     let texto;
     if (comp.tipo === 'FACTURA' && comp.id && identificadorNegocio) {
       // Factura: la página pública en formato ticket (80 mm), como la
@@ -305,14 +307,14 @@ export default function Comprobantes({ usuario, nombreTienda = 'Mi Minimarket', 
       const numeroDoc = `${comp.serie}-${String(comp.numero).padStart(6, '0')}`;
       const urlPublica = enlaceComprobantePublico(identificadorNegocio, comp.id, comp.clave_publica);
       const lineaA4 = comp.enlace_pdf ? `\n\nVersión A4 (PDF): ${comp.enlace_pdf}` : '';
-      texto = `Hola! Aquí tienes tu factura ${numeroDoc} por S/ ${comp.monto.toFixed(2)}.\n\nPuedes verla aquí: ${urlPublica}${lineaA4}\n\n¡Gracias por tu compra!`;
+      texto = `Hola! Aquí tienes tu factura ${numeroDoc} por ${importe}.\n\nPuedes verla aquí: ${urlPublica}${lineaA4}\n\n¡Gracias por tu compra!`;
     } else if (comp.tipo === 'FACTURA' && comp.enlace_pdf) {
       const numeroDoc = `${comp.serie}-${String(comp.numero).padStart(6, '0')}`;
-      texto = `Hola! Aquí tienes tu factura ${numeroDoc} por S/ ${comp.monto.toFixed(2)}.\n\nPuedes verla aquí: ${comp.enlace_pdf}\n\n¡Gracias por tu compra!`;
+      texto = `Hola! Aquí tienes tu factura ${numeroDoc} por ${importe}.\n\nPuedes verla aquí: ${comp.enlace_pdf}\n\n¡Gracias por tu compra!`;
     } else if (comp.tipo === 'BOLETA' && comp.id && identificadorNegocio) {
       const numeroDoc = `${comp.serie}-${String(comp.numero).padStart(6, '0')}`;
       const urlPublica = enlaceComprobantePublico(identificadorNegocio, comp.id, comp.clave_publica);
-      texto = `Hola! Aquí tienes tu boleta ${numeroDoc} por S/ ${comp.monto.toFixed(2)}.\n\nPuedes verla aquí: ${urlPublica}\n\n¡Gracias por tu compra!`;
+      texto = `Hola! Aquí tienes tu boleta ${numeroDoc} por ${importe}.\n\nPuedes verla aquí: ${urlPublica}\n\n¡Gracias por tu compra!`;
     } else {
       texto = `Hola! Gracias por tu compra. Total: S/ ${comp.monto.toFixed(2)} — Venta ${comp.folio_venta}.`;
     }
@@ -766,7 +768,16 @@ export default function Comprobantes({ usuario, nombreTienda = 'Mi Minimarket', 
                   <td>{c.cliente_nombre || '—'}</td>
                   <td className="comp-vendedor">{c.vendedor || '—'}</td>
                   <td>
-                    S/ {c.monto.toFixed(2)}
+                    {c.moneda === 'USD' && c.monto_moneda != null ? (
+                      <>
+                        US$ {c.monto_moneda.toFixed(2)}
+                        <span className="comp-fuera-inventario">
+                          S/ {c.monto.toFixed(2)} · T.C. {Number(c.tipo_cambio).toFixed(3)}
+                        </span>
+                      </>
+                    ) : (
+                      <>S/ {c.monto.toFixed(2)}</>
+                    )}
                     {/* Módulo "Vender algo que no está en inventario": el monto ya lo incluye. */}
                     {c.fuera_inventario > 0 && (
                       <span className="comp-fuera-inventario" title="Incluye lo que no está en inventario (no entra a caja ni reportes)">
@@ -1026,8 +1037,9 @@ export default function Comprobantes({ usuario, nombreTienda = 'Mi Minimarket', 
             <p className="comp-whatsapp-modal-nota">
               {enviandoWhatsapp.tipo === 'FACTURA' ? 'Factura' : enviandoWhatsapp.tipo === 'NINGUNO' ? 'Venta' : 'Boleta'}{' '}
               {enviandoWhatsapp.serie && `${enviandoWhatsapp.serie}-${String(enviandoWhatsapp.numero).padStart(6, '0')}`}
-              {' — S/ '}
-              {enviandoWhatsapp.monto.toFixed(2)}
+              {enviandoWhatsapp.moneda === 'USD' && enviandoWhatsapp.monto_moneda != null
+                ? ` — US$ ${enviandoWhatsapp.monto_moneda.toFixed(2)}`
+                : ` — S/ ${enviandoWhatsapp.monto.toFixed(2)}`}
             </p>
             <input
               type="tel"

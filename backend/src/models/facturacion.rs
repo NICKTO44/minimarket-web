@@ -56,4 +56,20 @@ pub struct ComprobanteResponse {
     /// por WhatsApp. Ver logica/enlace_publico.rs.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clave_publica: Option<String>,
+    /// Módulo DOLARES: "USD" si el comprobante salió en dólares (los montos
+    /// de arriba están en US$). None = en soles.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub moneda: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tipo_cambio: Option<f64>,
+    /// En dólares: precio unitario y total de cada línea, en el orden de la
+    /// venta (para imprimir el ticket, A4 y A5 con los montos en US$).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lineas_moneda: Option<Vec<LineaMoneda>>,
+}
+
+#[derive(Debug, Serialize, Clone)]
+pub struct LineaMoneda {
+    pub precio_unitario: f64,
+    pub total: f64,
 }

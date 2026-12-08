@@ -10,7 +10,7 @@
 use serde::Serialize;
 use serde_json::{json, Value};
 
-use super::sunat_directo::monto_en_letras;
+use super::sunat_directo::monto_en_letras_moneda;
 
 /// Motivos de nota de crédito que ofrece el sistema (catálogo 09 de SUNAT).
 pub const MOTIVOS: [(&str, &str); 3] = [
@@ -171,6 +171,7 @@ pub fn armar_nota(
 
     let valor_venta = round2(gravadas + exoneradas + inafectas);
     let total = round2(valor_venta + igv);
+    let moneda = original["tipoMoneda"].as_str().filter(|m| !m.trim().is_empty()).unwrap_or("PEN").to_string();
     if total <= 0.0 {
         return Err("La nota de crédito no puede ser de S/ 0.".to_string());
     }
@@ -185,7 +186,8 @@ pub fn armar_nota(
         "numDocfectado": numero_documento(original),
         "codMotivo": codigo_motivo,
         "desMotivo": descripcion,
-        "tipoMoneda": "PEN",
+        // La nota va en la moneda del comprobante que corrige (US$ con el módulo DOLARES).
+        "tipoMoneda": moneda,
         "company": original["company"].clone(),
         "client": original["client"].clone(),
         "mtoOperGravadas": gravadas,
@@ -197,7 +199,7 @@ pub fn armar_nota(
         "subTotal": total,
         "mtoImpVenta": total,
         "details": detalles,
-        "legends": [{ "code": "1000", "value": monto_en_letras(total) }],
+        "legends": [{ "code": "1000", "value": monto_en_letras_moneda(total, &moneda) }],
     }))
 }
 
@@ -274,6 +276,8 @@ mod pruebas {
             items,
             detraccion: None,
             credito: None,
+            moneda: None,
+            tipo_cambio: None,
         };
         let emisor = Emisor { ruc: "20161515648".into(), razon_social: "EMPRESA".into(), direccion: "AV 1".into(), ubigeo: "080101".into(), ..Default::default() };
         armar_documento(&datos, &emisor, "BM01", 15, "2026-10-08", "10:00:00", "53100000")

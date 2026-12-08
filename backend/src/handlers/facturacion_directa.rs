@@ -272,6 +272,16 @@ pub async fn emitir(
     };
 
     if es_nuevo {
+        // Módulo DOLARES: la moneda del comprobante, para listarlo y
+        // reimprimirlo igual. Sin fallar (el comprobante ya quedó registrado).
+        if datos.moneda.is_some() {
+            let _ = conn
+                .execute(
+                    "UPDATE comprobantes_electronicos SET moneda = ?1, tipo_cambio = ?2, total_moneda = ?3 WHERE id = ?4",
+                    libsql::params![datos.codigo_moneda().to_string(), datos.tipo_cambio, pedido.desglose.total, comprobante_id],
+                )
+                .await;
+        }
         if let Some(d) = &pedido.detraccion {
             let _ = conn
                 .execute(
@@ -312,5 +322,17 @@ pub async fn emitir(
         detraccion_monto: pedido.detraccion.as_ref().map(|x| x.monto),
         detraccion_cuenta: pedido.detraccion.as_ref().map(|x| x.cuenta.clone()),
         clave_publica: None,
+        moneda: datos.moneda.clone(),
+        tipo_cambio: datos.tipo_cambio,
+        lineas_moneda: datos.moneda.as_ref().map(|_| {
+            datos
+                .items
+                .iter()
+                .map(|it| crate::models::facturacion::LineaMoneda {
+                    precio_unitario: it.precio_unitario,
+                    total: ((it.cantidad * it.precio_unitario) * 100.0).round() / 100.0,
+                })
+                .collect()
+        }),
     }))
 }

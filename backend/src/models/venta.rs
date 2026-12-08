@@ -94,6 +94,15 @@ pub struct NuevaVenta {
     /// y que se respete el precio que pagó el cliente.
     #[serde(skip)]
     pub sin_conexion: Option<VentaSinConexion>,
+    /// Módulo DOLARES: "USD" = venta (y comprobante) en dólares. Los precios
+    /// llegan en soles como siempre; el servidor guarda además el precio en
+    /// US$ de cada línea. None o "PEN" = venta de siempre.
+    #[serde(default)]
+    pub moneda: Option<String>,
+    /// Módulo DOLARES con caja en dólares: venta en US$ pagada en efectivo en
+    /// dólares. `metodo_pago` llega como EFECTIVO (por el total en soles).
+    #[serde(default)]
+    pub pago_dolares: Option<crate::handlers::dolares::PagoDolares>,
 }
 
 /// Lo que cambia al subir una venta hecha sin internet.
@@ -110,4 +119,7 @@ pub struct VentaResult {
     /// Solo cuando la venta fue un cambio de prenda.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cambio_prenda: Option<crate::handlers::cambios::CambioHecho>,
+    /// Solo en una venta en dólares: tipos de cambio y total en US$.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub moneda: Option<crate::handlers::dolares::MonedaVenta>,
 }

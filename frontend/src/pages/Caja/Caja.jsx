@@ -7,6 +7,7 @@ import { fechaHoraLima, textoDiferencia } from '../../utils/formato';
 import { etiquetaMetodo } from '../../utils/gastos';
 import FormularioGasto from '../../components/FormularioGasto';
 import MovimientoCaja from '../../components/MovimientoCaja';
+import CajaDolares from './CajaDolares';
 import './Caja.css';
 
 const NOMBRE_MOVIMIENTO = { GASTO: 'Gasto', RETIRO: 'Retiro', INGRESO: 'Ingreso' };
@@ -98,7 +99,8 @@ function OtrasCajas({ cajas, usuario, onCerrada }) {
 // caja y registrar gastos de caja; se suben al volver la conexión).
 // variasCajas: módulo "Varias cajas" (cada vendedor abre la suya; el
 // administrador ve además las de los demás).
-export default function Caja({ usuario, sinConexion = false, variasCajas = false, esAdmin = false }) {
+// dolares: módulo "Dólares" (con caja en dólares, su tarjeta aparece aquí).
+export default function Caja({ usuario, sinConexion = false, variasCajas = false, esAdmin = false, dolares = false }) {
   const [caja, setCaja] = useState(null);
   const [cargando, setCargando] = useState(true);
   const [montoInicial, setMontoInicial] = useState('');
@@ -467,6 +469,8 @@ export default function Caja({ usuario, sinConexion = false, variasCajas = false
         )}
 
         <div className="caja-separador"></div>
+
+        {dolares && <CajaDolares cajaId={caja.id} />}
 
         <h3 className="caja-subtitulo-cierre">Cerrar caja</h3>
         <label className="caja-label">Efectivo contado físicamente</label>

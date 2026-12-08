@@ -103,8 +103,51 @@ pub async fn crear_compra(
         return Err((StatusCode::BAD_REQUEST, "Cada producto necesita una cantidad mayor a 0 y un precio que no sea negativo.".into()));
     }
 
-    let subtotal: f64 = payload.items.iter().map(|i| i.precio_compra * i.cantidad).sum();
-    let descuento = payload.descuento.unwrap_or(0.0);
+    // Módulo DOLARES: compra en US$. Los precios y el descuento vienen en
+    // dólares; se guardan en soles (lo de siempre: costo, stock, caja,
+    // reportes) con el tipo de cambio de la fecha del comprobante, y aparte
+    // los montos en US$.
+    let moneda = payload.moneda.as_deref().map(|m| m.trim().to_ascii_uppercase()).unwrap_or_default();
+    let en_dolares = match moneda.as_str() {
+        "" | "PEN" => false,
+        "USD" => true,
+        _ => return Err((StatusCode::BAD_REQUEST, "Moneda no válida: soles o dólares.".into())),
+    };
+    let (tipo_cambio, fecha_comprobante): (Option<f64>, Option<String>) = if en_dolares {
+        crate::handlers::rubros::exigir_modulo(&conn, crate::handlers::rubros::MODULO_DOLARES, crate::handlers::dolares::NOMBRE_MODULO).await?;
+        if con_caja {
+            return Err((StatusCode::BAD_REQUEST, "Una compra en dólares no se paga con el efectivo de la caja (está en soles). Elige efectivo de otro lado, transferencia o crédito.".into()));
+        }
+        if payload.credito_aplicado.unwrap_or(0.0) > 0.0 {
+            return Err((StatusCode::BAD_REQUEST, "El crédito del proveedor está en soles: no se aplica a una compra en dólares.".into()));
+        }
+        let texto = payload.fecha_comprobante.as_deref().unwrap_or("");
+        let fecha = crate::handlers::dolares::fecha_comprobante(texto).map_err(|m| (StatusCode::BAD_REQUEST, m))?;
+        let tc = crate::handlers::dolares::tipo_cambio_para(&conn, fecha, payload.tipo_cambio).await?;
+        (Some(tc), Some(fecha.format("%Y-%m-%d").to_string()))
+    } else {
+        (None, None)
+    };
+    // Precio unitario de cada producto en soles (y en US$ si es en dólares).
+    let precios: Vec<(f64, Option<f64>)> = payload
+        .items
+        .iter()
+        .map(|i| match tipo_cambio {
+            Some(tc) => (crate::logica::tipo_cambio::precio_a_soles(i.precio_compra, tc), Some(i.precio_compra)),
+            None => (i.precio_compra, None),
+        })
+        .collect();
+    let descuento_moneda = tipo_cambio.map(|_| payload.descuento.unwrap_or(0.0));
+    let total_moneda = tipo_cambio.map(|_| {
+        let s: f64 = payload.items.iter().map(|i| i.precio_compra * i.cantidad).sum();
+        ((s - payload.descuento.unwrap_or(0.0)) * 100.0).round() / 100.0
+    });
+
+    let subtotal: f64 = payload.items.iter().zip(&precios).map(|(i, (p, _))| p * i.cantidad).sum();
+    let descuento = match tipo_cambio {
+        Some(tc) => crate::logica::tipo_cambio::monto_a_soles(payload.descuento.unwrap_or(0.0), tc),
+        None => payload.descuento.unwrap_or(0.0),
+    };
     let credito_aplicado = payload.credito_aplicado.unwrap_or(0.0);
     let total = subtotal - descuento - credito_aplicado;
 
@@ -210,8 +253,24 @@ pub async fn crear_compra(
 
         let compra_id = tx.last_insert_rowid();
 
-        for item in &payload.items {
-            let subtotal_item = item.precio_compra * item.cantidad;
+        if let Some(tc) = tipo_cambio {
+            tx.execute(
+                "UPDATE compras SET moneda = 'USD', tipo_cambio = ?1, total_moneda = ?2, descuento_moneda = ?3, fecha_comprobante = ?4 WHERE id = ?5",
+                libsql::params![tc, total_moneda, descuento_moneda, fecha_comprobante.clone(), compra_id],
+            )
+            .await
+            .map_err(|e| {
+                if e.to_string().contains("no such column") {
+                    (StatusCode::CONFLICT, "Aún no se pueden registrar compras en dólares: el sistema se está actualizando. Intenta en un minuto.".to_string())
+                } else {
+                    e500(e)
+                }
+            })?;
+        }
+
+        for (item, (precio_soles, precio_moneda)) in payload.items.iter().zip(&precios) {
+            let precio_soles = *precio_soles;
+            let subtotal_item = precio_soles * item.cantidad;
             // Nombre congelado al registrar la compra (migración 0006).
             let mut r_nombre = tx
                 .query("SELECT nombre FROM productos WHERE id = ?1", libsql::params![item.producto_id])
@@ -224,11 +283,25 @@ pub async fn crear_compra(
             tx.execute(
                 "INSERT INTO detalles_compra (compra_id, producto_id, cantidad, cantidad_recibida, cantidad_conforme, precio_compra, precio_venta_sugerido, subtotal, nombre_producto)
                  VALUES (?1, ?2, ?3, 0, 0, ?4, ?5, ?6, ?7)",
-                libsql::params![compra_id, item.producto_id, item.cantidad, item.precio_compra, item.precio_venta_sugerido, subtotal_item, nombre_producto],
+                libsql::params![compra_id, item.producto_id, item.cantidad, precio_soles, item.precio_venta_sugerido, subtotal_item, nombre_producto],
             ).await.map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("Error al insertar item: {}", e)))?;
+            if let Some(pm) = precio_moneda {
+                let detalle_id = tx.last_insert_rowid();
+                tx.execute("UPDATE detalles_compra SET precio_moneda = ?1 WHERE id = ?2", libsql::params![*pm, detalle_id])
+                    .await
+                    .map_err(e500)?;
+            }
         }
 
-        let mut mensaje = "Compra registrada exitosamente".to_string();
+        let mut mensaje = match (tipo_cambio, total_moneda) {
+            (Some(tc), Some(tm)) => format!(
+                "Compra registrada en dólares: US$ {:.2} = S/ {:.2} (T.C. {:.3}).",
+                tm,
+                total.max(0.0),
+                tc
+            ),
+            _ => "Compra registrada exitosamente".to_string(),
+        };
         if let Some((caja_id, cajero)) = &caja {
             let motivo = format!("Pago de compra {} a {}", folio, nombre_proveedor);
             tx.execute(
@@ -488,7 +561,36 @@ pub async fn listar_compras(
             unidades_faltantes: row.get(9).unwrap_or(0.0),
             tipo_comprobante: row.get::<String>(10).ok().filter(|t| !t.is_empty()),
             factura_numero: row.get::<String>(11).ok().filter(|n| !n.trim().is_empty()),
+            moneda: "PEN".to_string(),
+            tipo_cambio: None,
+            total_moneda: None,
+            fecha_comprobante: None,
         });
+    }
+    drop(rows);
+
+    // Módulo DOLARES (migración 0077): las compras en US$. Solo con el
+    // módulo encendido (los demás negocios listan como siempre) y sin fallar.
+    let con_dolares = crate::handlers::rubros::negocio(&conn).await.modulos.iter().any(|m| m == crate::handlers::rubros::MODULO_DOLARES);
+    if !con_dolares {
+        return Ok(Json(compras));
+    }
+    if let Ok(mut filas) = conn
+        .query(
+            "SELECT id, tipo_cambio, total_moneda, fecha_comprobante FROM compras WHERE moneda = 'USD' ORDER BY fecha_creacion DESC LIMIT 500",
+            (),
+        )
+        .await
+    {
+        while let Ok(Some(f)) = filas.next().await {
+            let id: i64 = f.get(0).unwrap_or_default();
+            if let Some(c) = compras.iter_mut().find(|c| c.id == id) {
+                c.moneda = "USD".to_string();
+                c.tipo_cambio = f.get(1).ok();
+                c.total_moneda = f.get(2).ok();
+                c.fecha_comprobante = f.get::<String>(3).ok();
+            }
+        }
     }
 
     Ok(Json(compras))
@@ -534,10 +636,47 @@ pub async fn detalle_compra(
             cantidad_recibida: row.get(5).unwrap_or_default(),
             cantidad_conforme: row.get(6).unwrap_or_default(),
             precio_compra: row.get(7).unwrap_or_default(),
+            precio_moneda: None,
         });
     }
+    drop(r2);
 
-    Ok(Json(CompraDetalle { id: compra_id, folio, proveedor_nombre, estado, items }))
+    // Módulo DOLARES: moneda de la compra y precios en US$. Solo con el
+    // módulo encendido y sin fallar si la base aún no tiene la migración 0077.
+    let (mut moneda, mut tipo_cambio, mut total_moneda, mut fecha_comprobante) = ("PEN".to_string(), None, None, None);
+    let con_dolares = crate::handlers::rubros::negocio(&conn).await.modulos.iter().any(|m| m == crate::handlers::rubros::MODULO_DOLARES);
+    if !con_dolares {
+        return Ok(Json(CompraDetalle { id: compra_id, folio, proveedor_nombre, estado, items, moneda, tipo_cambio, total_moneda, fecha_comprobante }));
+    }
+    if let Ok(mut f) = conn
+        .query(
+            "SELECT moneda, tipo_cambio, total_moneda, fecha_comprobante FROM compras WHERE id = ?1",
+            libsql::params![id],
+        )
+        .await
+    {
+        if let Ok(Some(f)) = f.next().await {
+            moneda = f.get::<String>(0).unwrap_or_else(|_| "PEN".to_string());
+            tipo_cambio = f.get::<f64>(1).ok();
+            total_moneda = f.get::<f64>(2).ok();
+            fecha_comprobante = f.get::<String>(3).ok();
+        }
+    }
+    if moneda == "USD" {
+        if let Ok(mut filas) = conn
+            .query("SELECT id, precio_moneda FROM detalles_compra WHERE compra_id = ?1", libsql::params![id])
+            .await
+        {
+            while let Ok(Some(f)) = filas.next().await {
+                let detalle: i64 = f.get(0).unwrap_or_default();
+                if let Some(it) = items.iter_mut().find(|i| i.id == detalle) {
+                    it.precio_moneda = f.get::<f64>(1).ok();
+                }
+            }
+        }
+    }
+
+    Ok(Json(CompraDetalle { id: compra_id, folio, proveedor_nombre, estado, items, moneda, tipo_cambio, total_moneda, fecha_comprobante }))
 }
 
 #[cfg(test)]

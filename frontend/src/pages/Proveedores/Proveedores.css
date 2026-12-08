@@ -863,6 +863,29 @@
   font-weight: 600;
 }
 
+/* Módulo Dólares: moneda de la factura, su fecha y tipo de cambio. */
+.prov-moneda-caja {
+  margin: 4px 0 10px;
+  padding: 10px 12px 2px;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  background: #f9fafb;
+}
+
+.prov-equivale {
+  margin: 4px 0 0;
+  text-align: right;
+  font-size: 12.5px;
+  color: #6b7280;
+}
+
+.prov-equivale-lista {
+  display: block;
+  font-size: 11.5px;
+  color: #6b7280;
+  font-weight: 400;
+}
+
 /* Compra nueva: precio de venta del producto y cuánto se gana con el costo. */
 .prov-precio-venta {
   display: block;

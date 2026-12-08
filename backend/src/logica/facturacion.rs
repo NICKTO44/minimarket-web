@@ -53,6 +53,22 @@ pub struct DatosParaEmitir {
     /// Some = factura de una venta al crédito: (saldo pendiente, fecha de
     /// vencimiento "AAAA-MM-DD"). None = pago al contado.
     pub credito: Option<(f64, String)>,
+    /// Módulo DOLARES: Some("USD") = comprobante en dólares (los montos de
+    /// arriba ya van en US$). None = en soles, como siempre.
+    pub moneda: Option<String>,
+    /// Con moneda: el tipo de cambio oficial (para pasar a US$ la detracción,
+    /// que se deposita en soles).
+    pub tipo_cambio: Option<f64>,
+}
+
+impl DatosParaEmitir {
+    /// Código de moneda del comprobante (catálogo 02): "PEN" o "USD".
+    pub fn codigo_moneda(&self) -> &str {
+        match self.moneda.as_deref() {
+            Some("USD") => "USD",
+            _ => "PEN",
+        }
+    }
 }
 
 /// La tasa como la espera la API: entera si no tiene decimales (18), con

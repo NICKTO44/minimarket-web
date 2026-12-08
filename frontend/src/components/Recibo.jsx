@@ -9,6 +9,7 @@ import { logoEnTicket } from '../utils/logoTicket';
 import { sucursalActual } from '../utils/establecimiento';
 import { desgloseDeComprobante, etiquetaTasa } from '../utils/igv';
 import { formatoCantidad, formatoPrecio, subtotalLinea } from '../utils/medidas';
+import { enDolares, itemsEnMoneda, simbolo } from '../utils/moneda';
 
 // diasCambio: plazo para cambiar una prenda (módulo "Cambio de prenda");
 // 0 o sin el módulo = no se imprime nada.
@@ -74,6 +75,11 @@ export default function Recibo({
   const igv = desglose.igv;
 
   const totalUnidades = formatoCantidad(items.reduce((sum, item) => sum + item.cantidad, 0));
+  // Módulo "Dólares": un comprobante en US$ imprime sus montos en dólares
+  // (los cobros y el vuelto siguen en soles, que es como se pagó).
+  const usd = enDolares(comprobante);
+  const sim = simbolo(comprobante, true);
+  const itemsImpresos = itemsEnMoneda(items, comprobante);
 
   // Cambio de prenda: lo que el cliente devolvió y la diferencia.
   const cambioPrenda = venta.cambioPrenda || null;
@@ -184,7 +190,7 @@ export default function Recibo({
       </div>
       <div className="recibo-fila-meta">
         <span>Moneda</span>
-        <span>SOLES</span>
+        <span>{usd ? 'DÓLARES AMERICANOS' : 'SOLES'}</span>
       </div>
       {esFactura && !(clasico && pago) && (
         <div className="recibo-fila-meta">
@@ -216,7 +222,7 @@ export default function Recibo({
 
       <div className="recibo-linea"></div>
 
-      {items.map((item, idx) => (
+      {itemsImpresos.map((item, idx) => (
         <div key={idx} className="recibo-item">
           <div className="recibo-item-nombre">{item.nombre}</div>
           {/* Venta en tabla: código interno y precio sin IGV de la línea. */}
@@ -228,8 +234,14 @@ export default function Recibo({
             </div>
           )}
           <div className="recibo-item-detalle">
-            <span>{formatoCantidad(item.cantidad)} x S/.{formatoPrecio(item.precio)}</span>
-            <span>S/.{subtotalLinea(item.precio, item.cantidad).toFixed(2)}</span>
+            <span>
+              {formatoCantidad(item.cantidad)} x {sim}
+              {formatoPrecio(item.precio)}
+            </span>
+            <span>
+              {sim}
+              {(item.totalMoneda ?? subtotalLinea(item.precio, item.cantidad)).toFixed(2)}
+            </span>
           </div>
           {/* Descuento de la línea (p. ej. por un paquete); sin descuento no sale nada. */}
           {item.descuento > 0 && (
@@ -253,23 +265,23 @@ export default function Recibo({
           <div className="recibo-linea"></div>
           <div className="recibo-fila-meta">
             <span>Op. Gravada</span>
-            <span>S/.{desglose.gravadas.toFixed(2)}</span>
+            <span>{sim}{desglose.gravadas.toFixed(2)}</span>
           </div>
           {desglose.exoneradas > 0 && (
             <div className="recibo-fila-meta">
               <span>Op. Exonerada</span>
-              <span>S/.{desglose.exoneradas.toFixed(2)}</span>
+              <span>{sim}{desglose.exoneradas.toFixed(2)}</span>
             </div>
           )}
           {desglose.inafectas > 0 && (
             <div className="recibo-fila-meta">
               <span>Op. Inafecta</span>
-              <span>S/.{desglose.inafectas.toFixed(2)}</span>
+              <span>{sim}{desglose.inafectas.toFixed(2)}</span>
             </div>
           )}
           <div className="recibo-fila-meta">
             <span>IGV ({etiquetaTasa(desglose.tasa)}%)</span>
-            <span>S/.{igv.toFixed(2)}</span>
+            <span>{sim}{igv.toFixed(2)}</span>
           </div>
         </>
       )}
@@ -278,10 +290,19 @@ export default function Recibo({
 
       <div className="recibo-total">
         <span>TOTAL</span>
-        <span>S/.{total.toFixed(2)}</span>
+        <span>
+          {sim}
+          {total.toFixed(2)}
+        </span>
       </div>
 
-      {esComprobanteReal && <div className="recibo-importe-letras">SON: {montoEnLetras(total)}</div>}
+      {esComprobanteReal && <div className="recibo-importe-letras">SON: {montoEnLetras(total, usd ? 'USD' : 'PEN')}</div>}
+      {usd && comprobante?.tipo_cambio > 0 && (
+        <div className="recibo-fila-meta recibo-fila-meta-sutil">
+          <span>T.C. {Number(comprobante.tipo_cambio).toFixed(3)}</span>
+          <span>Equivale a S/.{Number(venta?.total > 0 ? venta.total : total * comprobante.tipo_cambio).toFixed(2)}</span>
+        </div>
+      )}
 
       {detraccion && (
         <div className="recibo-detraccion">
@@ -298,7 +319,13 @@ export default function Recibo({
           )}
           <div className="recibo-fila-meta">
             <span>Neto a pagar</span>
-            <span>S/.{(total - detraccion.detraccion_monto).toFixed(2)}</span>
+            <span>
+              {sim}
+              {(usd && comprobante?.tipo_cambio > 0
+                ? total - detraccion.detraccion_monto / comprobante.tipo_cambio
+                : total - detraccion.detraccion_monto
+              ).toFixed(2)}
+            </span>
           </div>
         </div>
       )}
@@ -388,6 +415,23 @@ export default function Recibo({
           <span>{cambioPrenda ? 'Vuelto' : 'Cambio'}</span>
           <span>S/.{venta.cambio.toFixed(2)}</span>
         </div>
+      )}
+      {/* Módulo "Dólares": pagado en efectivo en dólares. */}
+      {venta.pagoDolares && (
+        <>
+          <div className="recibo-detalle-pago">
+            <span>Efectivo</span>
+            <span>US${venta.pagoDolares.recibido.toFixed(2)}</span>
+          </div>
+          <div className="recibo-detalle-pago">
+            <span>Cambio</span>
+            <span>
+              {venta.pagoDolares.vueltoEn === 'PEN'
+                ? `S/.${venta.pagoDolares.vueltoSoles.toFixed(2)}`
+                : `US$${venta.pagoDolares.vuelto.toFixed(2)}`}
+            </span>
+          </div>
+        </>
       )}
 
       <div className="recibo-linea-doble"></div>

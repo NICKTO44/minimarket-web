@@ -209,6 +209,9 @@ pub const MODULO_MAYOR_ELEGIBLE: &str = "MAYOR_ELEGIBLE";
 /// Avisos de Yape y Plin: la app Monspeet lee los pagos en el celular del
 /// Yape y los dice en voz alta en el celular de la tienda.
 pub const MODULO_AVISOS_PAGO: &str = "AVISOS_PAGO";
+/// Dólares: compras, ventas, comprobantes y caja en US$ (todo el sistema
+/// sigue en soles; cada monto en US$ guarda su tipo de cambio).
+pub const MODULO_DOLARES: &str = "DOLARES";
 
 pub const RUBRO_TECNOLOGIA: &str = "TECNOLOGIA";
 
@@ -284,6 +287,7 @@ const MODULOS: &[&str] = &[
     MODULO_CARGOS_RAPIDOS,
     MODULO_MAYOR_ELEGIBLE,
     MODULO_AVISOS_PAGO,
+    MODULO_DOLARES,
 ];
 
 /// Rubro de un negocio que no eligió ninguno y no atiende en mesas.

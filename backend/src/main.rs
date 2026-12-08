@@ -556,6 +556,13 @@ async fn main() {
         // Cargos rápidos (vaso, bolsa, servicio de madrugada): módulo CARGOS_RAPIDOS.
         .route("/cargos-rapidos", get(handlers::cargos_rapidos::listar))
         .route("/configuracion/cargos-rapidos", axum::routing::put(handlers::cargos_rapidos::guardar))
+        // Dólares (módulo DOLARES): tipo de cambio oficial y opciones del negocio.
+        .route("/dolares/tipo-cambio", get(handlers::dolares::obtener_tipo_cambio))
+        .route("/dolares/configuracion", get(handlers::dolares::obtener_configuracion))
+        .route("/configuracion/dolares", axum::routing::put(handlers::dolares::guardar_configuracion))
+        .route("/dolares/precios", get(handlers::dolares::listar_precios))
+        .route("/dolares/caja", get(handlers::dolares::obtener_caja).put(handlers::dolares::guardar_caja))
+        .route("/productos/:id/precio-usd", axum::routing::put(handlers::dolares::guardar_precio))
         .route("/avisos-pago/hoy", get(handlers::avisos_pago::hoy))
         .route("/avisos-pago/dispositivos", get(handlers::avisos_pago::dispositivos).post(handlers::avisos_pago::vincular))
         .route("/avisos-pago/dispositivos/:id", axum::routing::delete(handlers::avisos_pago::quitar))

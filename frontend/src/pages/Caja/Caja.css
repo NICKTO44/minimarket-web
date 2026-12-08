@@ -346,3 +346,36 @@
   flex-direction: column;
   gap: 6px;
 }
+
+/* Módulo "Dólares": caja en dólares, dentro del cierre. */
+.caja-dolares {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border: 1px solid #bfdbfe;
+  border-radius: 10px;
+  background: #eff6ff;
+}
+
+.caja-dolares-fila {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 6px 0;
+  font-size: 14px;
+}
+
+.caja-dolares-fila input {
+  width: 110px;
+}
+
+.caja-dolares-total {
+  border-top: 1px solid #bfdbfe;
+  padding-top: 6px;
+}
+
+.caja-dolares-nota {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: #1e3a8a;
+}

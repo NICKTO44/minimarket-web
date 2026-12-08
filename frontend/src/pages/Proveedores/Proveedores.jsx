@@ -27,7 +27,9 @@ const MOTIVOS = [
 // modelo, eligiendo cuánto llega de cada talla y color.
 // pedidosExcel: módulo "Venta en tabla" (Lubricentro): exportar el pedido a
 // Excel y cargar la compra desde ese Excel.
-export default function Proveedores({ variantes = false, ganancias = false, pedidosExcel = false, repuestos = false, presentaciones = false, farmacia = false }) {
+// dolares: módulo "Dólares": la compra puede ser en US$ (con el tipo de cambio
+// de la fecha de la factura; el costo queda en soles).
+export default function Proveedores({ variantes = false, ganancias = false, pedidosExcel = false, repuestos = false, presentaciones = false, farmacia = false, dolares = false }) {
   const [exportandoPedido, setExportandoPedido] = useState(false);
   // Precios de venta nuevos leídos del Excel del pedido y si se aplican al registrar la compra.
   const [preciosNuevos, setPreciosNuevos] = useState([]);
@@ -65,6 +67,11 @@ export default function Proveedores({ variantes = false, ganancias = false, pedi
   // Comprobante que entregó el proveedor (opcional).
   const [compraTipoComprobante, setCompraTipoComprobante] = useState('');
   const [compraNumeroComprobante, setCompraNumeroComprobante] = useState('');
+  // Módulo Dólares: moneda de la compra, fecha de la factura y su tipo de cambio.
+  const [compraMoneda, setCompraMoneda] = useState('PEN');
+  const [compraFechaComprobante, setCompraFechaComprobante] = useState(() => hoyLima());
+  const [compraTC, setCompraTC] = useState('');
+  const [avisoTC, setAvisoTC] = useState(null);
   const [guardandoCompra, setGuardandoCompra] = useState(false);
 
   const [compraSeleccionada, setCompraSeleccionada] = useState(null);
@@ -252,6 +259,10 @@ export default function Proveedores({ variantes = false, ganancias = false, pedi
       setMensaje({ tipo: 'error', texto: 'Indica cuántas unidades llegan y a qué precio de compra.' });
       return;
     }
+    if (enDolares && !tcValido) {
+      setMensaje({ tipo: 'error', texto: 'Primero escribe el tipo de cambio de la factura.' });
+      return;
+    }
     setCreandoProdEnCompra(true);
     try {
       const creado = await api.productoCrear({
@@ -263,7 +274,8 @@ export default function Proveedores({ variantes = false, ganancias = false, pedi
         unidad_medida: nuevoProdUnidad,
         categoria_id: parseInt(nuevoProdCategoria, 10),
         lleva_vencimiento: nuevoProdLleveVencimiento,
-        precio_compra: parseFloat(nuevoProdPrecioCompra),
+        // En dólares, el costo del producto se guarda en soles.
+        precio_compra: enDolares ? aSoles(parseFloat(nuevoProdPrecioCompra)) : parseFloat(nuevoProdPrecioCompra),
       });
       setCompraItems((prev) => [
         ...prev,
@@ -298,6 +310,13 @@ export default function Proveedores({ variantes = false, ganancias = false, pedi
   }, [productosNuevos, productos]);
   const nuevosIncompletos = faltasNuevos.filter((f) => f.length > 0).length;
    const totalCompra = Math.max(0, subtotalCompra - (parseFloat(compraCreditoAplicado) || 0));
+  // En dólares: los precios de la compra se escriben en US$; al guardar se
+  // convierten a soles con el T.C. de la factura (el costo queda en soles).
+  const enDolares = dolares && compraMoneda === 'USD';
+  const simbolo = enDolares ? 'US$' : 'S/';
+  const tcCompra = parseFloat(compraTC);
+  const tcValido = Number.isFinite(tcCompra) && tcCompra >= 2 && tcCompra <= 6;
+  const aSoles = (usd) => Math.round(Number(usd) * tcCompra * 10000) / 10000;
 
   // Efectivo que hay en la caja abierta (mismo cálculo que el servidor).
   const efectivoEnCaja = cajaAbierta
@@ -307,7 +326,39 @@ export default function Proveedores({ variantes = false, ganancias = false, pedi
       (cajaAbierta.retiros_total || 0) -
       (cajaAbierta.gastos_total || 0)
     : 0;
-  const cajaNoAlcanza = compraTipoPago === 'EFECTIVO_CAJA' && totalCompra > efectivoEnCaja + 0.005;
+  const cajaNoAlcanza = !enDolares && compraTipoPago === 'EFECTIVO_CAJA' && totalCompra > efectivoEnCaja + 0.005;
+
+  // Tipo de cambio oficial de venta de la fecha de la factura (editable).
+  const traerTipoCambio = (fecha) => {
+    if (!fecha) return;
+    setAvisoTC({ tipo: 'info', texto: 'Trayendo el tipo de cambio oficial…' });
+    api
+      .dolaresTipoCambio(fecha)
+      .then((tc) => {
+        setCompraTC(String(tc.venta));
+        setAvisoTC({
+          tipo: 'info',
+          texto:
+            tc.fecha_publicada && tc.fecha_publicada !== tc.fecha
+              ? `Oficial de venta (ese día no hubo publicación: se usa el del ${tc.fecha_publicada}). Cámbialo si tu factura trae otro.`
+              : 'Oficial de venta de esa fecha. Cámbialo si tu factura trae otro.',
+        });
+      })
+      .catch(() => setAvisoTC({ tipo: 'error', texto: 'No se pudo traer el tipo de cambio: escríbelo a mano (el de venta de tu factura).' }));
+  };
+
+  const cambiarMonedaCompra = (moneda) => {
+    setCompraMoneda(moneda);
+    olvidarError();
+    if (moneda === 'USD') {
+      // La caja y el crédito del proveedor están en soles.
+      if (compraTipoPago === 'EFECTIVO_CAJA') setCompraTipoPago('EFECTIVO');
+      setCompraCreditoAplicado('');
+      if (!compraTC) traerTipoCambio(compraFechaComprobante);
+    } else {
+      setAvisoTC(null);
+    }
+  };
 
   const abrirNuevaCompra = () => {
     setMensaje(null);
@@ -318,11 +369,16 @@ export default function Proveedores({ variantes = false, ganancias = false, pedi
     setCompraTipoPago('EFECTIVO');
     setCompraTipoComprobante('');
     setCompraNumeroComprobante('');
+    setCompraMoneda('PEN');
+    setCompraFechaComprobante(hoyLima());
+    setCompraTC('');
+    setAvisoTC(null);
     api
       .cajaAbierta()
       .then((caja) => {
         setCajaAbierta(caja || null);
-        if (caja) setCompraTipoPago('EFECTIVO_CAJA');
+        // Si ya eligió dólares mientras cargaba, no se pasa a la caja (está en soles).
+        if (caja) setCompraTipoPago((actual) => (actual === 'EFECTIVO' ? 'EFECTIVO_CAJA' : actual));
       })
       .catch(() => {});
   };
@@ -337,6 +393,10 @@ export default function Proveedores({ variantes = false, ganancias = false, pedi
         tipo: 'error',
         texto: `Completa ${nuevosIncompletos === 1 ? 'el producto nuevo' : `los ${nuevosIncompletos} productos nuevos`} (lo marcado en rojo) o quítalo${nuevosIncompletos === 1 ? '' : 's'} con ✕.`,
       });
+      return;
+    }
+    if (enDolares && (!compraFechaComprobante || !tcValido)) {
+      setMensaje({ tipo: 'error', texto: 'Compra en dólares: escribe la fecha de la factura y su tipo de cambio (entre 2 y 6).' });
       return;
     }
     if (cajaNoAlcanza) {
@@ -371,7 +431,11 @@ export default function Proveedores({ variantes = false, ganancias = false, pedi
             lleva_vencimiento: !!n.lleva_vencimiento,
             categoria_id: parseInt(n.categoria_id, 10),
             // Se vende suelto: el costo es por unidad (la caja entera / lo que trae).
-            precio_compra: n.suelto ? Math.round((Number(n.precio_compra) / Number(n.factor)) * 1e6) / 1e6 : Number(n.precio_compra),
+            // En dólares, el costo del producto se guarda en soles.
+            precio_compra: (() => {
+              const costo = enDolares ? aSoles(n.precio_compra) : Number(n.precio_compra);
+              return n.suelto ? Math.round((costo / Number(n.factor)) * 1e6) / 1e6 : costo;
+            })(),
           });
         } catch (e) {
           setProductosNuevos(productosNuevos.map((x, j) => (j < i ? creados[j] || x : x)));
@@ -419,8 +483,10 @@ export default function Proveedores({ variantes = false, ganancias = false, pedi
         tipo_pago: compraTipoPago,
         tipo_comprobante: compraTipoComprobante || null,
         factura_numero: compraTipoComprobante ? compraNumeroComprobante.trim() || null : null,
-        credito_aplicado: parseFloat(compraCreditoAplicado) || 0,
+        credito_aplicado: enDolares ? 0 : parseFloat(compraCreditoAplicado) || 0,
         usuario_id: 1,
+        // Dólares: los precios van en US$ y el servidor los pasa a soles.
+        ...(enDolares ? { moneda: 'USD', tipo_cambio: tcCompra, fecha_comprobante: compraFechaComprobante } : {}),
       });
       setMostrarNuevaCompra(false);
       setCompraProveedorId('');
@@ -721,7 +787,16 @@ export default function Proveedores({ variantes = false, ganancias = false, pedi
                   <td>{c.proveedor_nombre}</td>
                   <td>{textoComprobanteCompra(c)}</td>
                   <td>{c.fecha_compra}</td>
-                  <td>S/ {c.total.toFixed(2)}</td>
+                  <td>
+                    {c.moneda === 'USD' && c.total_moneda != null ? (
+                      <>
+                        US$ {c.total_moneda.toFixed(2)}
+                        <small className="prov-equivale-lista">S/ {c.total.toFixed(2)} · T.C. {Number(c.tipo_cambio).toFixed(3)}</small>
+                      </>
+                    ) : (
+                      <>S/ {c.total.toFixed(2)}</>
+                    )}
+                  </td>
                  <td>
                          <span className={`prov-badge prov-badge-${c.estado.toLowerCase()}`}>{c.estado}</span>
                             {(c.unidades_danadas + c.unidades_faltantes - c.unidades_ya_devueltas) > 0.001 && (
@@ -886,7 +961,8 @@ export default function Proveedores({ variantes = false, ganancias = false, pedi
             {compraProveedorId && (() => {
               const proveedorSel = proveedores.find((p) => p.id === parseInt(compraProveedorId, 10));
               const creditoDisp = proveedorSel?.credito_disponible || 0;
-              if (creditoDisp <= 0) return null;
+              // El crédito del proveedor está en soles: no va en una compra en dólares.
+              if (creditoDisp <= 0 || enDolares) return null;
               return (
                 <div className="prov-credito-caja">
                   <span>Crédito disponible con este proveedor: <strong>S/ {creditoDisp.toFixed(2)}</strong></span>
@@ -926,6 +1002,57 @@ export default function Proveedores({ variantes = false, ganancias = false, pedi
                 </div>
               )}
             </div>
+            {dolares && (
+              <div className="prov-moneda-caja">
+                <div className="prov-campo-fila">
+                  <div className="prov-campo">
+                    <label>Moneda de la factura</label>
+                    <select value={compraMoneda} onChange={(e) => cambiarMonedaCompra(e.target.value)}>
+                      <option value="PEN">Soles (S/)</option>
+                      <option value="USD">Dólares (US$)</option>
+                    </select>
+                  </div>
+                  {enDolares && (
+                    <div className="prov-campo">
+                      <label>Fecha de la factura</label>
+                      <input
+                        type="date"
+                        value={compraFechaComprobante}
+                        max={hoyLima()}
+                        onChange={(e) => {
+                          setCompraFechaComprobante(e.target.value);
+                          traerTipoCambio(e.target.value);
+                        }}
+                      />
+                    </div>
+                  )}
+                  {enDolares && (
+                    <div className="prov-campo">
+                      <label>Tipo de cambio (S/ por US$)</label>
+                      <input
+                        type="number"
+                        min="2"
+                        max="6"
+                        step="0.001"
+                        inputMode="decimal"
+                        value={compraTC}
+                        onChange={(e) => {
+                          setCompraTC(e.target.value);
+                          setAvisoTC(null);
+                          olvidarError();
+                        }}
+                      />
+                    </div>
+                  )}
+                </div>
+                {enDolares && avisoTC && <p className={`prov-nota-caja${avisoTC.tipo === 'error' ? ' prov-nota-caja-falta' : ''}`}>{avisoTC.texto}</p>}
+                {enDolares && (
+                  <p className="prov-nota-caja">
+                    Escribe los precios en dólares, como vienen en la factura. Al registrar, el costo de cada producto queda en soles.
+                  </p>
+                )}
+              </div>
+            )}
             <div className="prov-campo">
               <label>Forma de pago</label>
               <select
@@ -935,8 +1062,12 @@ export default function Proveedores({ variantes = false, ganancias = false, pedi
                   olvidarError();
                 }}
               >
-                <option value="EFECTIVO_CAJA" disabled={!cajaAbierta}>
-                  {cajaAbierta ? 'Efectivo de la caja abierta' : 'Efectivo de la caja (no hay caja abierta)'}
+                <option value="EFECTIVO_CAJA" disabled={!cajaAbierta || enDolares}>
+                  {enDolares
+                    ? 'Efectivo de la caja (no en compras en dólares)'
+                    : cajaAbierta
+                      ? 'Efectivo de la caja abierta'
+                      : 'Efectivo de la caja (no hay caja abierta)'}
                 </option>
                 <option value="EFECTIVO">Efectivo (no de la caja)</option>
                 <option value="TRANSFERENCIA">Transferencia</option>
@@ -978,15 +1109,19 @@ export default function Proveedores({ variantes = false, ganancias = false, pedi
               <input type="number" placeholder={compraComo ? `Precio ${compraComo.toLowerCase()}` : 'Precio'} value={compraPrecio} onChange={(e) => setCompraPrecio(e.target.value)} />
               <button onClick={agregarItemCompra}>+ Agregar</button>
             </div>
-            {compraProductoSel && (
+            {compraProductoSel && !enDolares && (
               <PrecioVentaAlAgregar
                 producto={productos.find((p) => p.id === parseInt(compraProductoSel, 10))}
                 presentacion={(presPorProducto.get(parseInt(compraProductoSel, 10)) || []).find((x) => x.nombre === compraComo)}
                 precio={compraPrecio}
               />
             )}
-            {pedidosExcel && (
+            {pedidosExcel && enDolares && !tcValido && (
+              <p className="prov-nota-caja prov-nota-caja-falta">Escribe el tipo de cambio de la factura para cargar el Excel.</p>
+            )}
+            {pedidosExcel && (!enDolares || tcValido) && (
               <CargarPedido
+                tipoCambio={enDolares ? tcCompra : null}
                 productos={productos}
                 repuestos={repuestos}
                 presentaciones={presentaciones ? presPorProducto : null}
@@ -1029,6 +1164,7 @@ export default function Proveedores({ variantes = false, ganancias = false, pedi
             {pedidosExcel && <SubioCosto subidas={subidasCosto} tresPrecios={conTresPrecios} onCambio={setSubidasCosto} />}
             {pedidosExcel && (
               <ProductosNuevos
+                simbolo={simbolo}
                 nuevos={productosNuevos}
                 categorias={categorias}
                 tresPrecios={conTresPrecios}
@@ -1099,7 +1235,7 @@ export default function Proveedores({ variantes = false, ganancias = false, pedi
                     <input type="number" value={nuevoProdCantidadCompra} onChange={(e) => setNuevoProdCantidadCompra(e.target.value)} />
                   </div>
                   <div className="prov-campo">
-                    <label>Precio de compra (S/)</label>
+                    <label>Precio de compra ({simbolo})</label>
                     <input type="number" value={nuevoProdPrecioCompra} onChange={(e) => setNuevoProdPrecioCompra(e.target.value)} />
                   </div>
                 </div>
@@ -1128,11 +1264,12 @@ export default function Proveedores({ variantes = false, ganancias = false, pedi
                     {it.nombre}
                     {it.compradoComo && (
                       <span className="prov-comprado-como">
-                        Compraste {it.compradoComo.cantidad} {it.compradoComo.nombre} (x{it.compradoComo.factor}) a S/{' '}
+                        Compraste {it.compradoComo.cantidad} {it.compradoComo.nombre} (x{it.compradoComo.factor}) a {simbolo}{' '}
                         {Number(it.compradoComo.precio).toFixed(2)} → entran {it.cantidad} unidades
                       </span>
                     )}
-                    <PrecioVentaEnCompra producto={productos.find((p) => p.id === it.producto_id)} costo={it.precio_compra} />
+                    {/* En una compra en dólares el costo no está en soles: no se compara. */}
+                    {!enDolares && <PrecioVentaEnCompra producto={productos.find((p) => p.id === it.producto_id)} costo={it.precio_compra} />}
                   </span>
                   {pedidosExcel ? (
                     // Lo cargado desde Excel se revisa aquí mismo: cantidad y costo editables.
@@ -1148,7 +1285,7 @@ export default function Proveedores({ variantes = false, ganancias = false, pedi
                         defaultValue={it.cantidad}
                         onBlur={(e) => cambiarItemCompra(idx, 'cantidad', e.target.value)}
                       />
-                      × S/
+                      × {simbolo}
                       <input
                         key={`p-${it.producto_id}-${it.precio_compra}`}
                         type="number"
@@ -1162,10 +1299,13 @@ export default function Proveedores({ variantes = false, ganancias = false, pedi
                     </span>
                   ) : (
                     <span>
-                      {it.cantidad} x S/{it.precio_compra < 1 ? it.precio_compra.toFixed(4) : it.precio_compra.toFixed(2)}
+                      {it.cantidad} x {simbolo}{' '}
+                      {it.precio_compra < 1 ? it.precio_compra.toFixed(4) : it.precio_compra.toFixed(2)}
                     </span>
                   )}
-                  <span>S/ {(it.cantidad * it.precio_compra).toFixed(2)}</span>
+                  <span>
+                    {simbolo} {(it.cantidad * it.precio_compra).toFixed(2)}
+                  </span>
                   <button onClick={() => quitarItemCompra(idx)}>🗑</button>
                 </div>
               ))}
@@ -1185,8 +1325,17 @@ export default function Proveedores({ variantes = false, ganancias = false, pedi
                   )}
                  <div className="prov-total-compra">
                  <span>Total a pagar</span>
-              <strong>S/ {totalCompra.toFixed(2)}</strong>
+              <strong>
+                {simbolo} {totalCompra.toFixed(2)}
+              </strong>
             </div>
+            {enDolares && totalCompra > 0 && (
+              <p className="prov-equivale">
+                {tcValido
+                  ? `Equivale a S/ ${(Math.round(totalCompra * tcCompra * 100) / 100).toFixed(2)} (T.C. ${tcCompra.toFixed(3)}): con esto se registra en soles.`
+                  : 'Escribe el tipo de cambio para ver cuánto es en soles.'}
+              </p>
+            )}
             {errorEnVentana}
             <div className="prov-modal-acciones">
               <button className="prov-boton-cancelar" onClick={cerrarModalCompra}>Cancelar</button>
@@ -1266,8 +1415,26 @@ export default function Proveedores({ variantes = false, ganancias = false, pedi
                             )}
                           </span>
                         </td>
-                        <td className="num" data-etiqueta="Precio de compra">S/ {it.precio_compra.toFixed(2)}</td>
-                        <td className="num" data-etiqueta="Subtotal">S/ {(it.cantidad * it.precio_compra).toFixed(2)}</td>
+                        <td className="num" data-etiqueta="Precio de compra">
+                          {it.precio_moneda != null ? (
+                            <>
+                              US$ {it.precio_moneda.toFixed(2)}
+                              <small className="prov-equivale-lista">S/ {it.precio_compra.toFixed(2)}</small>
+                            </>
+                          ) : (
+                            <>S/ {it.precio_compra.toFixed(2)}</>
+                          )}
+                        </td>
+                        <td className="num" data-etiqueta="Subtotal">
+                          {it.precio_moneda != null ? (
+                            <>
+                              US$ {(it.cantidad * it.precio_moneda).toFixed(2)}
+                              <small className="prov-equivale-lista">S/ {(it.cantidad * it.precio_compra).toFixed(2)}</small>
+                            </>
+                          ) : (
+                            <>S/ {(it.cantidad * it.precio_compra).toFixed(2)}</>
+                          )}
+                        </td>
                       </tr>
                     );
                   })}
@@ -1285,7 +1452,11 @@ export default function Proveedores({ variantes = false, ganancias = false, pedi
               <span>
                 {compraVista.items.length} producto{compraVista.items.length === 1 ? '' : 's'}
               </span>
-              <strong>Total S/ {compraVista.compra.total.toFixed(2)}</strong>
+              <strong>
+                {compraVista.compra.moneda === 'USD' && compraVista.compra.total_moneda != null
+                  ? `Total US$ ${compraVista.compra.total_moneda.toFixed(2)} = S/ ${compraVista.compra.total.toFixed(2)} (T.C. ${Number(compraVista.compra.tipo_cambio).toFixed(3)}, factura del ${compraVista.compra.fecha_comprobante || '—'})`
+                  : `Total S/ ${compraVista.compra.total.toFixed(2)}`}
+              </strong>
             </div>
             {errorEnVentana}
             <div className="prov-modal-acciones">

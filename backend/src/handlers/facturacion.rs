@@ -33,6 +33,16 @@ pub async fn emitir_comprobante(
         .map_err(|e| {
             if e == "Venta no encontrada" { (StatusCode::NOT_FOUND, e) } else { (StatusCode::INTERNAL_SERVER_ERROR, e) }
         })?;
+    // Módulo DOLARES: una venta en dólares se emite en US$ (sus líneas con el
+    // precio en dólares guardado al vender). En soles, nada cambia.
+    let total_soles = desglose.total;
+    let moneda_venta = crate::handlers::dolares::moneda_de_venta(&conn, payload.venta_id).await;
+    let (lineas, desglose) = match &moneda_venta {
+        Some(m) => crate::handlers::dolares::lineas_en_moneda(&conn, payload.venta_id, lineas, desglose.tasa, m)
+            .await
+            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?,
+        None => (lineas, desglose),
+    };
     let total = desglose.total;
     let igv = desglose.igv;
     let base_sin_igv = desglose.gravadas;
@@ -174,6 +184,12 @@ pub async fn emitir_comprobante(
         .unwrap_or_else(|| CODIGO_PRODUCTO_SUNAT_RESPALDO.to_string());
 
     let directo = proveedor.as_deref().map(str::trim) == Some("SUNAT_DIRECTO");
+    if moneda_venta.is_some() && !directo {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "Los comprobantes en dólares solo se emiten con la emisión directa a SUNAT.".into(),
+        ));
+    }
     let (token, ruta) = match (token, ruta) {
         (Some(t), Some(r)) if !t.trim().is_empty() && !r.trim().is_empty() => (t, r),
         // La emisión directa no usa el token ni la URL de FacturaLibre.
@@ -200,7 +216,13 @@ pub async fn emitir_comprobante(
         Some(cfg) => cfg,
         None => crate::handlers::detraccion::configuracion(&conn).await,
     };
-    let detraccion = crate::logica::detraccion::calcular(&payload.tipo, total, &cfg_detraccion, payload.detraccion);
+    // La detracción se calcula y deposita en soles (en una factura en US$,
+    // sobre su equivalente con el tipo de cambio oficial).
+    let total_para_detraccion = match &moneda_venta {
+        Some(m) => ((total * m.tipo_cambio) * 100.0).round() / 100.0,
+        None => total,
+    };
+    let detraccion = crate::logica::detraccion::calcular(&payload.tipo, total_para_detraccion, &cfg_detraccion, payload.detraccion);
 
     let datos = DatosParaEmitir {
         tipo: payload.tipo.clone(),
@@ -224,9 +246,16 @@ pub async fn emitir_comprobante(
             crate::handlers::creditos::pendiente_de_venta(&conn, payload.venta_id)
                 .await
                 .map(|(saldo, vence)| if fuera_total > 0.0 { (((saldo + fuera_total) * 100.0).round() / 100.0, vence) } else { (saldo, vence) })
+                // En dólares: lo pendiente (en soles) en la misma proporción que el total.
+                .map(|(saldo, vence)| match &moneda_venta {
+                    Some(_) if total_soles > 0.0 => (((saldo * total / total_soles) * 100.0).round() / 100.0, vence),
+                    _ => (saldo, vence),
+                })
         } else {
             None
         },
+        moneda: moneda_venta.as_ref().map(|m| m.moneda.clone()),
+        tipo_cambio: moneda_venta.as_ref().map(|m| m.tipo_cambio),
     };
 
     if directo {
@@ -338,6 +367,9 @@ pub async fn emitir_comprobante(
         detraccion_monto: detraccion.as_ref().map(|d| d.monto),
         detraccion_cuenta: detraccion.as_ref().map(|d| d.cuenta.clone()),
         clave_publica: None,
+        moneda: None,
+        tipo_cambio: None,
+        lineas_moneda: None,
     }))
 }
 /// Para emitir: (venta vigente, líneas con algo sin devolver, comprobante ya

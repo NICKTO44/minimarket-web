@@ -43,6 +43,14 @@ pub struct ComprobanteResumen {
     /// (ya sumado en `monto`). None en una venta de siempre.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fuera_inventario: Option<f64>,
+    /// Módulo DOLARES: "USD" si el comprobante salió en dólares; con
+    /// `monto_moneda` (total en US$) y su tipo de cambio. `monto` sigue en soles.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub moneda: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub monto_moneda: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tipo_cambio: Option<f64>,
     /// Quién hizo la venta (su nombre). Con varias cajas, dice de qué caja
     /// salió el comprobante.
     #[serde(skip_serializing_if = "Option::is_none")]

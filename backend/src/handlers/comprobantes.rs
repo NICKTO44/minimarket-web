@@ -125,6 +125,9 @@ pub async fn listar_comprobantes(
             notas: Vec::new(),
             anulacion: None,
             fuera_inventario: None,
+            moneda: None,
+            monto_moneda: None,
+            tipo_cambio: None,
             vendedor: None,
         });
     }
@@ -164,6 +167,31 @@ pub async fn listar_comprobantes(
         if let Some(t) = fuera.get(&c.venta_id) {
             c.monto = ((c.monto + t) * 100.0).round() / 100.0;
             c.fuera_inventario = Some(*t);
+        }
+    }
+    // Módulo DOLARES: los comprobantes que salieron en dólares (sin fallar si
+    // la base aún no tiene la migración 0077; los de soles quedan igual).
+    let con_id: Vec<String> = comprobantes.iter().filter_map(|c| c.id).map(|i| i.to_string()).collect();
+    if !con_id.is_empty() {
+        if let Ok(mut filas) = conn
+            .query(
+                &format!(
+                    "SELECT id, CAST(total_moneda AS REAL), CAST(tipo_cambio AS REAL) FROM comprobantes_electronicos
+                     WHERE moneda = 'USD' AND id IN ({})",
+                    con_id.join(",")
+                ),
+                (),
+            )
+            .await
+        {
+            while let Ok(Some(f)) = filas.next().await {
+                let id: i64 = f.get(0).unwrap_or_default();
+                if let Some(c) = comprobantes.iter_mut().find(|c| c.id == Some(id)) {
+                    c.moneda = Some("USD".to_string());
+                    c.monto_moneda = f.get::<f64>(1).ok();
+                    c.tipo_cambio = f.get::<f64>(2).ok();
+                }
+            }
         }
     }
     let mut notas = crate::handlers::notas_credito::notas_de(&conn, &directos).await;

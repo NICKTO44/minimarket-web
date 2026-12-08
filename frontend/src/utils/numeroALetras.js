@@ -67,7 +67,7 @@ function convertirEntero(n) {
  * SUNAT ni de FacturaLibre, así que no hay riesgo de generar algo
  * incorrecto que aparente ser un dato fiscal validado.
  */
-export function montoEnLetras(monto) {
+export function montoEnLetras(monto, moneda = 'PEN') {
   const valor = Math.abs(Number(monto) || 0);
   const parteEntera = Math.floor(valor);
   const centavos = Math.round((valor - parteEntera) * 100);
@@ -75,5 +75,6 @@ export function montoEnLetras(monto) {
   const enteroTexto = convertirEntero(parteEntera) || 'CERO';
   const centavosTexto = String(centavos).padStart(2, '0');
 
-  return `${enteroTexto} CON ${centavosTexto}/100 SOLES`;
+  // Módulo "Dólares": un comprobante en US$ dice "DÓLARES AMERICANOS".
+  return `${enteroTexto} CON ${centavosTexto}/100 ${moneda === 'USD' ? 'DÓLARES AMERICANOS' : 'SOLES'}`;
 }

@@ -126,7 +126,9 @@ export function ExportarPedido({ productos, categorias, repuestos = true, onCerr
  * ("Exportar pedido") entra directo; el de un proveedor (cualquier formato)
  * pasa por LeerExcelProveedor: columnas, productos y lo que se aprende.
  */
-export function CargarPedido({ productos, repuestos = true, proveedorId = null, presentaciones = null, onCargar }) {
+// tipoCambio (módulo Dólares): la compra es en US$ y los costos del Excel
+// vienen en dólares; se comparan con el costo actual (en soles) convertido.
+export function CargarPedido({ productos, repuestos = true, proveedorId = null, presentaciones = null, tipoCambio = null, onCargar }) {
   const entrada = useRef(null);
   const [ocupado, setOcupado] = useState(false);
   const [aviso, onAviso] = useState(null);
@@ -135,7 +137,15 @@ export function CargarPedido({ productos, repuestos = true, proveedorId = null, 
 
   // Arma la compra con una hoja "como la del sistema" y muestra el resumen.
   const aplicar = (filas, fichas, precios, extra = '') => {
-    const r = leerPedido(filas, productos, fichas, precios, presentaciones);
+    // En dólares: el costo actual de cada producto pasa a US$ para leer el
+    // Excel, y las subidas de costo vuelven a soles para revisar los precios.
+    const tc = Number(tipoCambio) > 0 ? Number(tipoCambio) : null;
+    const productosEnMoneda = tc ? productos.map((p) => ({ ...p, precio_compra: Number(p.precio_compra || 0) / tc })) : productos;
+    const r = leerPedido(filas, productosEnMoneda, fichas, precios, presentaciones);
+    if (tc && !r.error) {
+      const r4 = (n) => Math.round(n * 10000) / 10000;
+      r.subidas = r.subidas.map((x) => ({ ...x, costoAntes: r4(x.costoAntes * tc), costoNuevo: r4(x.costoNuevo * tc) }));
+    }
     if (r.error) {
       onAviso({ tipo: 'error', texto: r.error });
       return false;
@@ -398,7 +408,7 @@ export function SubioCosto({ subidas, tresPrecios, onCambio }) {
  * proveedor; el dueño elige la categoría y pone sus precios de venta. Se
  * crean al registrar la compra.
  */
-export function ProductosNuevos({ nuevos, categorias, tresPrecios, repuestos = true, vendeSuelto = false, unidadesActivas = null, faltas, onCambio, onCategoriaCreada }) {
+export function ProductosNuevos({ nuevos, categorias, tresPrecios, repuestos = true, vendeSuelto = false, unidadesActivas = null, faltas, onCambio, onCategoriaCreada, simbolo = 'S/' }) {
   // Categoría nueva escrita ahí mismo: { idx, nombre, ocupado, error }.
   const [nuevaCat, setNuevaCat] = useState(null);
   if (!nuevos?.length) return null;
@@ -431,7 +441,7 @@ export function ProductosNuevos({ nuevos, categorias, tresPrecios, repuestos = t
                   </>
                 )}
                 <strong>
-                  {n.cantidad} × S/ {soles(n.precio_compra)}
+                  {n.cantidad} × {simbolo} {soles(n.precio_compra)}
                 </strong>
               </p>
               <div className="pedido-nuevo-campos">
@@ -575,7 +585,7 @@ export function ProductosNuevos({ nuevos, categorias, tresPrecios, repuestos = t
                   )}
                   {n.suelto && Number(n.factor) > 1 && (
                     <p className="pedido-suelto-resumen">
-                      Entran {Math.round(n.cantidad * n.factor * 1000) / 1000} {plural(etiquetaUnidad(n.unidad_base).toLowerCase())} a S/{' '}
+                      Entran {Math.round(n.cantidad * n.factor * 1000) / 1000} {plural(etiquetaUnidad(n.unidad_base).toLowerCase())} a {simbolo}{' '}
                       {(Number(n.precio_compra) / Number(n.factor)).toFixed(4)} c/u
                       {!(Number(n.precio_caja) > 0) && Number(n.precio) > 0 ? ` · la caja se venderá a S/ ${(Number(n.precio) * Number(n.factor)).toFixed(2)}` : ''}
                     </p>

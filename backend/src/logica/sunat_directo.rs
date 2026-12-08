@@ -115,6 +115,8 @@ pub fn armar_documento(
     codigo_producto_sunat: &str,
 ) -> Value {
     let es_factura = datos.tipo == "FACTURA";
+    // "PEN" de siempre o "USD" (módulo DOLARES: los montos ya vienen en US$).
+    let moneda = datos.codigo_moneda().to_string();
 
     let detalles: Vec<Value> = datos
         .items
@@ -170,7 +172,7 @@ pub fn armar_documento(
         "serie": serie,
         "correlativo": numero.to_string(),
         "fechaEmision": format!("{}T{}-05:00", fecha, hora),
-        "tipoMoneda": "PEN",
+        "tipoMoneda": moneda,
         "company": {
             "ruc": emisor.ruc.trim(),
             "razonSocial": emisor.razon_social.trim(),
@@ -198,11 +200,11 @@ pub fn armar_documento(
         "subTotal": total,
         "mtoImpVenta": total,
         "details": detalles,
-        "legends": [{ "code": "1000", "value": monto_en_letras(total) }],
+        "legends": [{ "code": "1000", "value": monto_en_letras_moneda(total, &moneda) }],
     });
 
     if es_factura {
-        documento["formaPago"] = json!({ "moneda": "PEN", "tipo": "Contado" });
+        documento["formaPago"] = json!({ "moneda": moneda, "tipo": "Contado" });
     }
 
     // Operación sujeta a detracción (SPOT): tipo de operación 1001, leyenda
@@ -228,12 +230,18 @@ pub fn armar_documento(
     // queda saldo o la fecha ya pasó, sale al contado.
     if es_factura {
         if let Some((saldo, vence)) = &datos.credito {
-            let detraccion = datos.detraccion.as_ref().map(|d| d.monto).unwrap_or(0.0);
+            // La detracción se deposita en soles: en una factura en US$ se
+            // descuenta de la cuota convertida con el tipo de cambio.
+            let detraccion_soles = datos.detraccion.as_ref().map(|d| d.monto).unwrap_or(0.0);
+            let detraccion = match datos.tipo_cambio.filter(|tc| *tc > 0.0 && moneda != "PEN") {
+                Some(tc) => round2(detraccion_soles / tc),
+                None => detraccion_soles,
+            };
             let cuota = round2(saldo - detraccion);
             if cuota > 0.0 && vence.as_str() > fecha {
                 let vence_iso = format!("{}T00:00:00-05:00", vence);
-                documento["formaPago"] = json!({ "moneda": "PEN", "tipo": "Credito", "monto": cuota });
-                documento["cuotas"] = json!([{ "moneda": "PEN", "monto": cuota, "fechaPago": vence_iso }]);
+                documento["formaPago"] = json!({ "moneda": moneda, "tipo": "Credito", "monto": cuota });
+                documento["cuotas"] = json!([{ "moneda": moneda, "monto": cuota, "fechaPago": vence_iso }]);
                 documento["fecVencimiento"] = json!(vence_iso);
             }
         }
@@ -324,8 +332,14 @@ fn entero_en_letras(n: u64) -> String {
 /// "CIENTO CINCUENTA Y TRES CON 40/100 SOLES" — mismo formato que el
 /// ticket (frontend/src/utils/numeroALetras.js).
 pub fn monto_en_letras(monto: f64) -> String {
+    monto_en_letras_moneda(monto, "PEN")
+}
+
+/// Igual, en la moneda del comprobante: "… CON 40/100 DÓLARES AMERICANOS".
+pub fn monto_en_letras_moneda(monto: f64, moneda: &str) -> String {
     let centimos_totales = (monto.abs() * 100.0).round() as u64;
-    format!("{} CON {:02}/100 SOLES", entero_en_letras(centimos_totales / 100), centimos_totales % 100)
+    let nombre = if moneda == "USD" { "DÓLARES AMERICANOS" } else { "SOLES" };
+    format!("{} CON {:02}/100 {}", entero_en_letras(centimos_totales / 100), centimos_totales % 100, nombre)
 }
 
 // ===== Respuesta de Lycet / SUNAT =====
@@ -720,6 +734,8 @@ mod tests {
             ],
             detraccion: None,
             credito: None,
+            moneda: None,
+            tipo_cambio: None,
         }
     }
 
@@ -757,6 +773,7 @@ mod tests {
         // El redondeo de céntimos no puede dar "100/100".
         assert_eq!(monto_en_letras(9.999), "DIEZ CON 00/100 SOLES");
         assert_eq!(monto_en_letras(374.0), "TRESCIENTOS SETENTA Y CUATRO CON 00/100 SOLES");
+        assert_eq!(monto_en_letras_moneda(21.85, "USD"), "VEINTIUNO CON 85/100 DÓLARES AMERICANOS");
     }
 
     /// Media docena a S/ 320 la docena: precio unitario con 6 decimales
@@ -798,6 +815,21 @@ mod tests {
         assert!((base - doc["mtoOperGravadas"].as_f64().unwrap()).abs() < 0.02);
         assert!((igv - doc["mtoIGV"].as_f64().unwrap()).abs() < 0.02);
         assert_eq!(doc["legends"][0]["value"], "CIENTO CINCUENTA Y TRES CON 40/100 SOLES");
+    }
+
+    #[test]
+    fn comprobante_en_dolares() {
+        // Módulo DOLARES: los montos ya vienen en US$; cambia la moneda y la leyenda.
+        let mut d = boleta();
+        d.moneda = Some("USD".into());
+        d.tipo_cambio = Some(3.433);
+        let doc = armar_documento(&d, &emisor(), "BM01", 8, "2026-11-19", "10:00:00", "50000000");
+        assert_eq!(doc["tipoMoneda"], "USD");
+        assert_eq!(doc["mtoImpVenta"], 153.4);
+        assert_eq!(doc["legends"][0]["value"], "CIENTO CINCUENTA Y TRES CON 40/100 DÓLARES AMERICANOS");
+        // En soles, como siempre.
+        let doc = armar_documento(&boleta(), &emisor(), "BM01", 9, "2026-11-19", "10:00:00", "50000000");
+        assert_eq!(doc["tipoMoneda"], "PEN");
     }
 
     #[test]
@@ -989,6 +1021,8 @@ mod beta {
             items,
             detraccion: None,
             credito: None,
+            moneda: None,
+            tipo_cambio: None,
         }
     }
 

@@ -96,6 +96,7 @@ import {
   MODULO_VENTA_FUERA_INVENTARIO,
   MODULO_VENTA_SIN_CONEXION,
   MODULO_AVISOS_PAGO,
+  MODULO_DOLARES,
   planIncluyeModulo,
   MODULO_VARIAS_CAJAS,
   MODULO_INGRESO_RAPIDO,
@@ -831,6 +832,7 @@ function App() {
               descuentos={negocio.modulos.includes(MODULO_DESCUENTO_VENTA)}
               mayorElegible={negocio.modulos.includes(MODULO_MAYOR_ELEGIBLE)}
               cargosRapidos={negocio.modulos.includes(MODULO_CARGOS_RAPIDOS)}
+              dolares={negocio.modulos.includes(MODULO_DOLARES)}
               vehiculos={negocio.modulos.includes(MODULO_VEHICULOS)}
               paquetes={negocio.modulos.includes(MODULO_PAQUETES)}
               ordenACargar={negocio.modulos.includes(MODULO_ORDENES_SERVICIO) ? ordenACargar : null}
@@ -865,6 +867,7 @@ function App() {
             sinConexion={negocio.modulos.includes(MODULO_VENTA_SIN_CONEXION)}
             variasCajas={negocio.modulos.includes(MODULO_VARIAS_CAJAS)}
             esAdmin={conPermisosDeAdmin(usuarioActual)}
+            dolares={negocio.modulos.includes(MODULO_DOLARES)}
           />
         )}
         {pantallaVisible === 'HISTORIAL_CAJA' && <HistorialCaja />}
@@ -911,6 +914,7 @@ function App() {
             repuestos={negocio.modulos.includes(MODULO_FICHA_REPUESTO)}
             presentaciones={negocio.modulos.includes(MODULO_PRESENTACIONES)}
             farmacia={negocio.modulos.includes(MODULO_FICHA_MEDICAMENTO)}
+            dolares={negocio.modulos.includes(MODULO_DOLARES)}
           />
         )}
         {pantallaVisible === 'DEVOLUCIONES' && (

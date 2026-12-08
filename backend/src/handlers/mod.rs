@@ -67,3 +67,4 @@ pub mod compra_excel;
 pub mod kardex;
 pub mod cargos_rapidos;
 pub mod avisos_pago;
+pub mod dolares;

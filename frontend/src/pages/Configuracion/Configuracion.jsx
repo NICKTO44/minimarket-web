@@ -17,9 +17,10 @@ import MiCuenta from '../../components/MiCuenta';
 import PantallasUsuario from '../../components/PantallasUsuario';
 import { etiquetaRol } from '../../utils/menu';
 import { etiquetaTasa, TASA_GENERAL } from '../../utils/igv';
-import { datosNegocio, planIncluyeModulo, MODULO_AVISOS_PAGO, MODULO_CAMBIOS, MODULO_CARGOS_RAPIDOS, MODULO_DETRACCION, MODULO_MESAS } from '../../utils/rubros';
+import { datosNegocio, planIncluyeModulo, MODULO_AVISOS_PAGO, MODULO_DOLARES, MODULO_CAMBIOS, MODULO_CARGOS_RAPIDOS, MODULO_DETRACCION, MODULO_MESAS } from '../../utils/rubros';
 import ConfiguracionCargos from './ConfiguracionCargos';
 import ConfiguracionAvisos from './ConfiguracionAvisos';
+import ConfiguracionDolares from './ConfiguracionDolares';
 import TarjetaRuc from '../../components/TarjetaRuc';
 import { useConsultaRuc } from '../../utils/useConsultaRuc';
 import { sugerirEn } from '../../utils/sugerencia';
@@ -388,6 +389,8 @@ export default function Configuracion({ onIdentidadActualizada, usuarioActualId,
       {vista === 'NEGOCIO' && formConfig && negocio.modulos.includes(MODULO_CARGOS_RAPIDOS) && (
         <ConfiguracionCargos onMensaje={setMensaje} />
       )}
+
+      {vista === 'NEGOCIO' && formConfig && negocio.modulos.includes(MODULO_DOLARES) && <ConfiguracionDolares onMensaje={setMensaje} />}
 
       {vista === 'NEGOCIO' && formConfig && negocio.modulos.includes(MODULO_AVISOS_PAGO) && planIncluyeModulo(formConfig.plan, MODULO_AVISOS_PAGO) && (
         <ConfiguracionAvisos onMensaje={setMensaje} />

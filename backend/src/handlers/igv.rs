@@ -158,6 +158,13 @@ pub struct DesgloseRespuesta {
     pub detraccion_porcentaje: Option<f64>,
     pub detraccion_monto: Option<f64>,
     pub detraccion_cuenta: Option<String>,
+    /// Módulo DOLARES: venta en dólares (los montos de arriba en US$).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub moneda: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tipo_cambio: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lineas_moneda: Option<Vec<crate::models::facturacion::LineaMoneda>>,
 }
 
 /// Detracción guardada en el comprobante de una venta. None si no tuvo, o
@@ -182,11 +189,29 @@ pub async fn obtener_desglose(
     Path(venta_id): Path<i64>,
 ) -> Result<Json<DesgloseRespuesta>, (StatusCode, String)> {
     let conn = tenant.0.connect().map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-    let (_, d) = desglose_venta(&conn, venta_id).await.map_err(|e| {
+    let (lineas, d) = desglose_venta(&conn, venta_id).await.map_err(|e| {
         if e == "Venta no encontrada" { (StatusCode::NOT_FOUND, e) } else { (StatusCode::INTERNAL_SERVER_ERROR, e) }
     })?;
+    // Módulo DOLARES: una venta en dólares se reimprime en US$, igual que su comprobante.
+    let moneda = crate::handlers::dolares::moneda_de_venta(&conn, venta_id).await;
+    let (lineas_moneda, d) = match &moneda {
+        Some(m) => {
+            let (l, d_usd) = crate::handlers::dolares::lineas_en_moneda(&conn, venta_id, lineas, d.tasa, m)
+                .await
+                .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
+            let lineas = l
+                .iter()
+                .map(|x| crate::models::facturacion::LineaMoneda { precio_unitario: x.precio_unitario, total: x.total })
+                .collect::<Vec<_>>();
+            (Some(lineas), d_usd)
+        }
+        None => (None, d),
+    };
     let detraccion = detraccion_de_venta(&conn, venta_id).await;
     Ok(Json(DesgloseRespuesta {
+        moneda: moneda.as_ref().map(|m| m.moneda.clone()),
+        tipo_cambio: moneda.as_ref().map(|m| m.tipo_cambio),
+        lineas_moneda,
         detraccion_porcentaje: detraccion.as_ref().map(|x| x.0),
         detraccion_monto: detraccion.as_ref().map(|x| x.1),
         detraccion_cuenta: detraccion.as_ref().map(|x| x.2.clone()),

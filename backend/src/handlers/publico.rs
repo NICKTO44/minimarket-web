@@ -35,6 +35,11 @@ pub struct ComprobantePublicoResponse {
     pub cliente_nombre: Option<String>,
     pub cliente_documento: Option<String>,
     pub items: Vec<ItemPublico>,
+    /// Módulo DOLARES: "USD" si el comprobante es en dólares (los montos ya en US$).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub moneda: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tipo_cambio: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -118,21 +123,25 @@ pub async fn ver_comprobante_publico(
 
     // Desglose de IGV como se cobró; si algo fallara al leerlo, lo de siempre
     // (todo gravado al 18 %).
+    let mut lineas_venta = None;
     let desglose = match crate::handlers::igv::desglose_venta(&conn, venta_id).await {
-        Ok((_, d)) => d,
+        Ok((l, d)) => {
+            lineas_venta = Some(l);
+            d
+        }
         Err(_) => crate::logica::igv::desglosar(
             total,
             &[(total, crate::logica::igv::Afectacion::Gravado)],
             crate::logica::igv::TASA_GENERAL,
         ),
     };
-    let igv = desglose.igv;
+    let mut igv = desglose.igv;
 
     let mut ri = conn
         .query(
             "SELECT COALESCE(dv.nombre_producto, p.nombre), dv.cantidad, dv.precio_unitario
              FROM detalles_venta dv JOIN productos p ON p.id = dv.producto_id
-             WHERE dv.venta_id = ?1",
+             WHERE dv.venta_id = ?1 ORDER BY dv.id",
             libsql::params![venta_id],
         )
         .await
@@ -175,6 +184,22 @@ pub async fn ver_comprobante_publico(
 
     let sucursal = crate::handlers::facturacion_directa::sucursal_del_negocio(&conn).await.map(|(_, d)| d);
 
+    // Módulo DOLARES: un comprobante en US$ se ve con sus montos en dólares.
+    let mut desglose = desglose;
+    let moneda = crate::handlers::dolares::moneda_de_venta(&conn, venta_id).await;
+    if let (Some(m), Some(lineas)) = (&moneda, lineas_venta) {
+        if let Ok((en_dolares, d)) = crate::handlers::dolares::lineas_en_moneda(&conn, venta_id, lineas, desglose.tasa, m).await {
+            if en_dolares.len() == items.len() {
+                for (item, l) in items.iter_mut().zip(&en_dolares) {
+                    item.precio = l.precio_unitario;
+                }
+            }
+            total = d.total;
+            igv = d.igv;
+            desglose = d;
+        }
+    }
+
     Ok(Json(ComprobantePublicoResponse {
         nombre_tienda,
         direccion,
@@ -196,5 +221,7 @@ pub async fn ver_comprobante_publico(
         cliente_nombre,
         cliente_documento,
         items,
+        moneda: moneda.as_ref().map(|m| m.moneda.clone()),
+        tipo_cambio: moneda.as_ref().map(|m| m.tipo_cambio),
     }))
 }

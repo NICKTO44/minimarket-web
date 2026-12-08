@@ -41,6 +41,8 @@ export default function FormularioNotaCredito({ comprobante, onEmitida, onCerrar
   const monto = !prep ? 0 : total ? r2(prep.total) : r2(lineas.reduce((s, l) => s + l.elegida * l.precio_unitario, 0));
   const valido = prep && (total ? prep.puede_total : lineas.length > 0);
   const nombreDoc = `${comprobante.tipo === 'FACTURA' ? 'Factura' : 'Boleta'} ${comprobante.serie}-${comprobante.numero}`;
+  // Módulo "Dólares": un comprobante en US$ se acredita en US$.
+  const sim = comprobante.moneda === 'USD' ? 'US$' : 'S/';
 
   const emitir = async (e) => {
     e.preventDefault();
@@ -75,7 +77,7 @@ export default function FormularioNotaCredito({ comprobante, onEmitida, onCerrar
             <h2 id="nc-titulo">Nota de crédito</h2>
             <p>
               Corrige la {nombreDoc}
-              {prep ? ` (S/ ${prep.total.toFixed(2)})` : ''}.
+              {prep ? ` (${sim} ${prep.total.toFixed(2)})` : ''}.
             </p>
           </div>
           <button type="button" className="fg-cerrar" onClick={onCerrar} aria-label="Cerrar">
@@ -90,7 +92,7 @@ export default function FormularioNotaCredito({ comprobante, onEmitida, onCerrar
             <>
               <p className={`fg-nota${hecha.estado === 'ACEPTADO' ? '' : ' fg-nota-error'}`} style={{ margin: 0 }}>
                 <strong>
-                  Nota {hecha.serie}-{hecha.numero} por S/ {hecha.total.toFixed(2)}:{' '}
+                  Nota {hecha.serie}-{hecha.numero} por {sim} {hecha.total.toFixed(2)}:{' '}
                   {hecha.estado === 'ACEPTADO' ? 'aceptada por SUNAT' : hecha.estado.toLowerCase()}.
                 </strong>{' '}
                 {hecha.estado === 'ACEPTADO' ? '' : hecha.mensaje}
@@ -110,7 +112,7 @@ export default function FormularioNotaCredito({ comprobante, onEmitida, onCerrar
             prep && (
               <>
                 {prep.acreditado > 0 && (
-                  <p className="fg-tenue">Ya tiene notas de crédito por S/ {prep.acreditado.toFixed(2)}.</p>
+                  <p className="fg-tenue">Ya tiene notas de crédito por {sim} {prep.acreditado.toFixed(2)}.</p>
                 )}
                 <div className="fg-campo">
                   <span>Motivo</span>
@@ -146,7 +148,7 @@ export default function FormularioNotaCredito({ comprobante, onEmitida, onCerrar
                         <span className="nc-desc">
                           {l.descripcion}
                           <small>
-                            S/ {l.precio_unitario.toFixed(2)} c/u · {l.disponible === l.cantidad ? `vendido ${l.cantidad}` : `quedan ${l.disponible} de ${l.cantidad}`}
+                            {sim} {l.precio_unitario.toFixed(2)} c/u · {l.disponible === l.cantidad ? `vendido ${l.cantidad}` : `quedan ${l.disponible} de ${l.cantidad}`}
                           </small>
                         </span>
                         <input
@@ -195,7 +197,7 @@ export default function FormularioNotaCredito({ comprobante, onEmitida, onCerrar
           </button>
           {!hecha && (
             <button type="submit" className="fg-boton fg-boton-principal" disabled={!valido || enviando}>
-              {enviando ? 'Enviando a SUNAT…' : monto > 0 ? `Emitir nota por S/ ${monto.toFixed(2)}` : 'Emitir nota'}
+              {enviando ? 'Enviando a SUNAT…' : monto > 0 ? `Emitir nota por ${sim} ${monto.toFixed(2)}` : 'Emitir nota'}
             </button>
           )}
         </footer>

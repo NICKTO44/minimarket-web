@@ -70,6 +70,9 @@ export default function BoletaPublica({ identificador, comprobanteId }) {
 
   const numeroDocumento = datos.serie ? `${datos.serie}-${String(datos.numero).padStart(6, '0')}` : null;
   const desglose = desgloseDeComprobante(datos, datos.total);
+  // Módulo "Dólares": comprobante en US$.
+  const usd = datos.moneda === 'USD';
+  const sim = usd ? 'US$' : 'S/.';
   const totalUnidades = datos.items.reduce((sum, item) => sum + item.cantidad, 0);
 
   return (
@@ -118,7 +121,7 @@ export default function BoletaPublica({ identificador, comprobanteId }) {
         </div>
         <div className="bp-fila">
           <span>Moneda</span>
-          <span>SOLES</span>
+          <span>{usd ? 'DÓLARES AMERICANOS' : 'SOLES'}</span>
         </div>
 
         <div className="bp-linea"></div>
@@ -127,8 +130,14 @@ export default function BoletaPublica({ identificador, comprobanteId }) {
           <div key={idx} className="bp-item">
             <div className="bp-item-nombre">{item.nombre}</div>
             <div className="bp-item-detalle">
-              <span>{item.cantidad} x S/.{item.precio.toFixed(2)}</span>
-              <span>S/.{(item.precio * item.cantidad).toFixed(2)}</span>
+              <span>
+                {item.cantidad} x {sim}
+                {item.precio.toFixed(2)}
+              </span>
+              <span>
+                {sim}
+                {(item.precio * item.cantidad).toFixed(2)}
+              </span>
             </div>
           </div>
         ))}
@@ -145,33 +154,33 @@ export default function BoletaPublica({ identificador, comprobanteId }) {
         <div className="bp-linea"></div>
         <div className="bp-fila">
           <span>Op. Gravada</span>
-          <span>S/.{desglose.gravadas.toFixed(2)}</span>
+          <span>{sim}{desglose.gravadas.toFixed(2)}</span>
         </div>
         {desglose.exoneradas > 0 && (
           <div className="bp-fila">
             <span>Op. Exonerada</span>
-            <span>S/.{desglose.exoneradas.toFixed(2)}</span>
+            <span>{sim}{desglose.exoneradas.toFixed(2)}</span>
           </div>
         )}
         {desglose.inafectas > 0 && (
           <div className="bp-fila">
             <span>Op. Inafecta</span>
-            <span>S/.{desglose.inafectas.toFixed(2)}</span>
+            <span>{sim}{desglose.inafectas.toFixed(2)}</span>
           </div>
         )}
         <div className="bp-fila">
           <span>IGV ({etiquetaTasa(desglose.tasa)}%)</span>
-          <span>S/.{datos.igv.toFixed(2)}</span>
+          <span>{sim}{datos.igv.toFixed(2)}</span>
         </div>
 
         <div className="bp-linea-doble"></div>
 
         <div className="bp-total">
           <span>TOTAL</span>
-          <span>S/.{datos.total.toFixed(2)}</span>
+          <span>{sim}{datos.total.toFixed(2)}</span>
         </div>
 
-        <div className="bp-importe-letras">SON: {montoEnLetras(datos.total)}</div>
+        <div className="bp-importe-letras">SON: {montoEnLetras(datos.total, usd ? 'USD' : 'PEN')}</div>
 
         <div className="bp-linea-doble"></div>
 

@@ -360,6 +360,10 @@ pub async fn ingresar(
         tipo_comprobante: None,
         notas: Some(ingreso.notas.clone().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| texto.to_string())),
         usuario_id: claims.sub,
+        // El ingreso rápido es siempre en soles.
+        moneda: None,
+        tipo_cambio: None,
+        fecha_comprobante: None,
     };
     let creada = match crate::handlers::proveedores::crear_compra(Extension(tenant.clone()), Extension(claims.clone()), Json(compra)).await {
         Ok(Json(r)) => r,

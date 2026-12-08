@@ -117,7 +117,11 @@ export const datosDelTicket = async (comp, { conCodigos = false } = {}) => {
           ruc_emisor: comp.ruc_emisor,
           fecha_emision: comp.fecha_emision_corta,
           igv: igvVenta?.igv ?? comp.monto - comp.monto / 1.18,
-          total_venta: comp.monto,
+          // Módulo "Dólares": un comprobante en US$ se reimprime en dólares.
+          total_venta: igvVenta?.moneda === 'USD' ? igvVenta.total : comp.monto,
+          ...(igvVenta?.moneda === 'USD'
+            ? { moneda: 'USD', tipo_cambio: igvVenta.tipo_cambio, lineas_moneda: igvVenta.lineas_moneda }
+            : {}),
           igv_tasa: igvVenta?.igv_tasa,
           op_gravadas: igvVenta?.op_gravadas,
           op_exoneradas: igvVenta?.op_exoneradas,

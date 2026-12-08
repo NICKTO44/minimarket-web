@@ -116,6 +116,8 @@ export function iniciales(nombre) {
 export function htmlComprobanteA4(datos) {
   const { emisor = {}, comprobante = {}, cliente, items = [], totales = {}, cuotas = [], detraccion, qr } = datos;
   const esFactura = comprobante.tipo === 'FACTURA';
+  // Módulo "Dólares": comprobante en US$ (la detracción siempre en soles).
+  const sim = datos.moneda === 'USD' ? 'US$' : 'S/';
   const nombreTipo = nombreDelTipo(comprobante.tipo);
   const referencia = datos.referencia;
   const esNotaVenta = comprobante.tipo === 'NOTA_VENTA';
@@ -141,7 +143,7 @@ export function htmlComprobanteA4(datos) {
     [`IGV ${String(totales.tasa ?? 18).replace('.', ',')} %`, totales.igv, true],
   ]
     .filter(([, , ver]) => ver && !esNotaVenta)
-    .map(([etiqueta, monto]) => `<tr><th>${etiqueta}</th><td>S/ ${soles(monto)}</td></tr>`)
+    .map(([etiqueta, monto]) => `<tr><th>${etiqueta}</th><td>${sim} ${soles(monto)}</td></tr>`)
     .join('');
 
   // Módulo "Venta en tabla": código interno antes de la descripción y el
@@ -213,7 +215,7 @@ export function htmlComprobanteA4(datos) {
         <dt>Fecha de emisión</dt><dd>${escapar(comprobante.fechaEmision)}</dd>
         ${comprobante.horaEmision && !clasico ? `<dt>Hora</dt><dd>${escapar(comprobante.horaEmision)}</dd>` : ''}
         ${credito ? `<dt>Vencimiento</dt><dd>${escapar(cuotas[cuotas.length - 1].fecha)}</dd>` : ''}
-        <dt>Moneda</dt><dd>Soles (PEN)</dd>
+        <dt>Moneda</dt><dd>${datos.moneda === 'USD' ? 'Dólares (USD)' : 'Soles (PEN)'}</dd>
         ${esFactura && !(clasico && datos.pago) ? `<dt>Forma de pago</dt><dd>${escapar(datos.formaPago || 'Contado')}</dd>` : ''}
         ${datos.pago && comprobante.tipo !== 'NOTA_CREDITO' ? `<dt>${clasico ? 'Forma de pago' : 'Pago'}</dt><dd>${escapar(datos.pago)}</dd>` : ''}
       </dl>
@@ -222,16 +224,16 @@ export function htmlComprobanteA4(datos) {
   const bloqueCuotas = credito
     ? `<div class="aparte"><h3>Pago al crédito</h3>
          <table class="mini"><tr><th>Cuota</th><th>Vence</th><th class="num">Monto</th></tr>
-         ${cuotas.map((c, i) => `<tr><td>${i + 1}</td><td>${escapar(c.fecha)}</td><td class="num">S/ ${soles(c.monto)}</td></tr>`).join('')}
+         ${cuotas.map((c, i) => `<tr><td>${i + 1}</td><td>${escapar(c.fecha)}</td><td class="num">${sim} ${soles(c.monto)}</td></tr>`).join('')}
          </table>
-         <p class="tenue">Monto neto pendiente de pago: S/ ${soles(cuotas.reduce((s, c) => s + Number(c.monto || 0), 0))}</p></div>`
+         <p class="tenue">Monto neto pendiente de pago: ${sim} ${soles(cuotas.reduce((s, c) => s + Number(c.monto || 0), 0))}</p></div>`
     : '';
   const bloqueDetraccion =
     detraccion && detraccion.monto > 0
       ? `<div class="aparte"><h3>Operación sujeta a detracción</h3>
            <p>Detracción (${String(detraccion.porcentaje).replace('.', ',')} %): S/ ${soles(detraccion.monto)}<br>
            ${detraccion.cuenta ? `Cta. Banco de la Nación: ${escapar(detraccion.cuenta)}<br>` : ''}
-           Neto a pagar: S/ ${soles(totales.total - detraccion.monto)}</p></div>`
+           ${datos.moneda === 'USD' ? '' : `Neto a pagar: S/ ${soles(totales.total - detraccion.monto)}`}</p></div>`
       : '';
 
   return `<!doctype html>
@@ -380,14 +382,14 @@ export function htmlComprobanteA4(datos) {
 
   <section class="pie-items">
     <div>
-      <div class="letras"><div class="etiqueta">Importe en letras</div><strong>${escapar(montoEnLetras(totales.total))}</strong></div>
+      <div class="letras"><div class="etiqueta">Importe en letras</div><strong>${escapar(montoEnLetras(totales.total, datos.moneda))}</strong></div>
       ${bloqueCuotas}
       ${bloqueDetraccion}
       ${datos.observacion ? `<div class="aparte"><h3>Observación</h3><p>${escapar(datos.observacion)}</p></div>` : ''}
     </div>
     <div class="totales">
       <table>${filasTotales}</table>
-      <div class="total-caja"><span>Total</span><strong>S/ ${soles(totales.total)}</strong></div>
+      <div class="total-caja"><span>Total</span><strong>${sim} ${soles(totales.total)}</strong></div>
     </div>
   </section>
 
@@ -604,6 +606,8 @@ export async function datosA4DeDocumento(doc, extra = {}) {
       total: doc.mtoImpVenta,
     },
     formaPago: doc.formaPago?.tipo === 'Credito' ? 'Crédito' : 'Contado',
+    // Módulo "Dólares": la moneda del comprobante enviado a SUNAT.
+    moneda: doc.tipoMoneda === 'USD' ? 'USD' : 'PEN',
     cuotas: (doc.cuotas || []).map((c) => ({ fecha: partirFecha(c.fechaPago).fecha, monto: c.monto })),
     detraccion: doc.detraccion
       ? { porcentaje: doc.detraccion.percent, monto: doc.detraccion.mount, cuenta: doc.detraccion.ctaBanco }
@@ -642,7 +646,8 @@ export function htmlComprobanteTicket(datos) {
   const numero = `${comprobante.serie}-${String(comprobante.numero).padStart(8, '0')}`;
   const nombreComercial = emisor.nombreComercial || emisor.razonSocial || '';
   const mostrarRazon = emisor.razonSocial && emisor.razonSocial.trim() !== nombreComercial.trim();
-  const fila = (etiqueta, valor) => `<tr><th>${etiqueta}</th><td>S/ ${soles(valor)}</td></tr>`;
+  const sim = datos.moneda === 'USD' ? 'US$' : 'S/';
+  const fila = (etiqueta, valor) => `<tr><th>${etiqueta}</th><td>${sim} ${soles(valor)}</td></tr>`;
   const marca = emisor.logo
     ? `<img class="logo" src="${escapar(emisor.logo)}" alt="">`
     : `<div class="monograma">${escapar(iniciales(nombreComercial))}</div>`;
@@ -721,7 +726,7 @@ export function htmlComprobanteTicket(datos) {
       <tbody>
         ${items
           .map(
-            (it) => `<tr><td>${cantidad(it.cantidad)}</td><td>${escapar(it.descripcion)}<br><span class="pequeno">P. unit. S/ ${precioUnit(it.precioUnitario)}</span></td><td class="num">${soles(it.importe)}</td></tr>`
+            (it) => `<tr><td>${cantidad(it.cantidad)}</td><td>${escapar(it.descripcion)}<br><span class="pequeno">P. unit. ${sim} ${precioUnit(it.precioUnitario)}</span></td><td class="num">${soles(it.importe)}</td></tr>`
           )
           .join('')}
       </tbody>
@@ -732,8 +737,8 @@ export function htmlComprobanteTicket(datos) {
       ${totales.inafectas > 0 ? fila('Op. inafecta', totales.inafectas) : ''}
       ${fila(`IGV ${String(totales.tasa ?? 18).replace('.', ',')} %`, totales.igv)}
     </table>
-    <div class="total"><span>TOTAL</span><span>S/ ${soles(totales.total)}</span></div>
-    <p class="pequeno" style="margin-top:1.5mm">Son: ${escapar(montoEnLetras(totales.total))}</p>
+    <div class="total"><span>TOTAL</span><span>${sim} ${soles(totales.total)}</span></div>
+    <p class="pequeno" style="margin-top:1.5mm">Son: ${escapar(montoEnLetras(totales.total, datos.moneda))}</p>
   </div>
   <div class="centro bloque">
     ${qr ? `<img class="qr" src="${escapar(qr)}" alt="Código QR de SUNAT">` : ''}

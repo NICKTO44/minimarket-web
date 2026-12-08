@@ -752,7 +752,34 @@ pub async fn procesar_venta(
         especiales = Some(esp);
     }
 
+    // Módulo DOLARES: venta en dólares. Los precios siguen llegando en soles;
+    // un producto con precio fijo en US$ se cobra a ese precio por el tipo de
+    // cambio de cobro (vale como un precio cotizado). En soles, nada cambia.
+    let venta_usd: Option<crate::handlers::dolares::VentaEnDolares> =
+        match payload.moneda.as_deref().map(|m| m.trim().to_ascii_uppercase()).as_deref() {
+            None | Some("") | Some("PEN") => None,
+            Some("USD") => {
+                if payload.sin_conexion.is_some() {
+                    return Err((StatusCode::BAD_REQUEST, "Las ventas sin conexión son en soles.".into()));
+                }
+                Some(crate::handlers::dolares::preparar_venta(&conn, &ids).await?)
+            }
+            Some(_) => return Err((StatusCode::BAD_REQUEST, "Moneda no válida: soles o dólares.".into())),
+        };
+    // Cobrada en efectivo en dólares (caja en dólares): se revisa antes de tocar nada.
+    if payload.pago_dolares.is_some() {
+        crate::handlers::dolares::revisar_pago_dolares(venta_usd.as_ref(), &payload.metodo_pago, payload.credito.is_some())
+            .map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    }
+
     let mut cotizados: std::collections::HashMap<i64, Vec<f64>> = std::collections::HashMap::new();
+    if let Some(v) = &venta_usd {
+        for id in v.fijos.keys() {
+            if let Some(soles) = v.soles_de_fijo(*id) {
+                cotizados.entry(*id).or_default().push(soles);
+            }
+        }
+    }
     if revisar_precios {
         if let Some(cotizacion_id) = payload.cotizacion_id {
             let mut filas = conn
@@ -1107,6 +1134,19 @@ pub async fn procesar_venta(
                 crate::handlers::ganancias::congelar_costo(&conn, venta_id).await;
             }
 
+            // 6b-2b. Módulo DOLARES: venta en dólares. Va dentro de la
+            //     transacción: si no se puede guardar en US$, no se vende.
+            if let Some(v) = &venta_usd {
+                let total_usd = crate::handlers::dolares::guardar_venta(&conn, venta_id, v).await?;
+                // Pagada en efectivo en dólares: los US$ van a la caja en
+                // dólares y la caja en soles queda como estaba (ver dolares.rs).
+                if let Some(pago) = &payload.pago_dolares {
+                    let caja = caja_abierta.ok_or((StatusCode::BAD_REQUEST, "Debes abrir una caja antes de procesar ventas".to_string()))?;
+                    crate::handlers::dolares::registrar_pago_dolares(&conn, venta_id, &folio, caja, usuario_id, total_usd, v.tc_cobro, pago)
+                        .await?;
+                }
+            }
+
             // 6b-3. Yape y Plin por separado: queda anotada la billetera y lo
             //     cobrado por ella en la caja. Solo en ventas con Yape/Plin, y
             //     no puede hacer fallar la venta.
@@ -1293,7 +1333,8 @@ pub async fn procesar_venta(
         }
     }
 
-    Ok(Json(VentaResult { venta_id, folio, cambio_prenda }))
+    let moneda = if venta_usd.is_some() { crate::handlers::dolares::moneda_de_venta(&conn, venta_id).await } else { None };
+    Ok(Json(VentaResult { venta_id, folio, cambio_prenda, moneda }))
 }
 #[cfg(test)]
 mod pruebas_pago {
