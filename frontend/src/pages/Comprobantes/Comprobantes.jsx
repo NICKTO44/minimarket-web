@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { urlLogo } from '../../utils/logoNegocio';
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import pdfjsWorker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
-import { api, API_URL } from '../../api/api';
+import { api } from '../../api/api';
 import { datosA4DeDocumento, datosA4DeNotaVenta, htmlComprobanteA4, imprimirComprobanteA4 } from '../../utils/facturaA4';
 import VistaComprobanteHtml from '../../components/VistaComprobanteHtml';
 import Recibo from '../../components/Recibo';
@@ -64,7 +65,7 @@ export default function Comprobantes({ usuario, nombreTienda = 'Mi Minimarket', 
   const [cfgEmisor, setCfgEmisor] = useState(null);
   // Logo del negocio para el ticket. Se precarga: el ticket se imprime
   // apenas termina la venta y el logo tiene que estar listo para salir.
-  const logoNegocio = cfgEmisor?.logo_path ? `${API_URL}${cfgEmisor.logo_path}` : null;
+  const logoNegocio = urlLogo(cfgEmisor?.logo_path);
   useEffect(() => {
     if (logoNegocio) new Image().src = logoNegocio;
   }, [logoNegocio]);
@@ -335,7 +336,7 @@ export default function Comprobantes({ usuario, nombreTienda = 'Mi Minimarket', 
       pago: await pagoDeVenta(comp.folio_venta),
       telefono: cfgEmisor?.telefono || telefono,
       email: cfgEmisor?.email,
-      logo: cfgEmisor?.logo_path ? `${API_URL}${cfgEmisor.logo_path}` : null,
+      logo: urlLogo(cfgEmisor?.logo_path),
       color: cfgEmisor?.color_acento,
       ...(codigoEnA4 ? { columnasRepuesto: true, codigos: await codigosDeVenta(comp.folio_venta) } : {}),
       ...(await datosClasicos(comp.folio_venta)),
@@ -373,7 +374,7 @@ export default function Comprobantes({ usuario, nombreTienda = 'Mi Minimarket', 
           direccion: cfgEmisor?.direccion || direccion,
           telefono: cfgEmisor?.telefono || telefono,
           email: cfgEmisor?.email,
-          logo: cfgEmisor?.logo_path ? `${API_URL}${cfgEmisor.logo_path}` : null,
+          logo: urlLogo(cfgEmisor?.logo_path),
           color: cfgEmisor?.color_acento,
         }
       );

@@ -57,6 +57,7 @@ import { irADireccion, leerDireccion } from './utils/direccion';
 import { usarAppDelNegocio } from './utils/appInstalable';
 import { usarComprobanteClasico } from './utils/comprobanteClasico';
 import { usarLogoTicket } from './utils/logoTicket';
+import { renovarLogo } from './utils/logoNegocio';
 import { usarAltoContraste } from './utils/altoContraste';
 import { usarEstablecimiento } from './utils/establecimiento';
 import {
@@ -375,6 +376,8 @@ function App() {
       actual ? { ...actual, logo_path: cambios.logo_url, color_acento: cambios.color_acento } : actual
     );
     setVersionLogo(Date.now());
+    // Tickets y comprobantes: el logo nuevo, no el guardado en caché.
+    renovarLogo();
     setTiendaRecordada((actual) => {
       if (!actual) return actual;
       const actualizada = { ...actual, ...cambios };

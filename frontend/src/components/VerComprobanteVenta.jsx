@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { api, API_URL } from '../api/api';
+import { urlLogo } from '../utils/logoNegocio';
+import { api } from '../api/api';
 import { datosClasicos, datosDelTicket, facturaConA4, pagoDeVenta } from '../utils/documentoVenta';
 import { datosA4DeDocumento, imprimirComprobanteA4 } from '../utils/facturaA4';
 import { descargarArchivo, logoParaPdf, pdfDeVenta } from '../utils/pdfTicket';
@@ -61,7 +62,7 @@ export default function VerComprobanteVenta({ venta, onCerrar }) {
       ruc: cfg?.ruc || comp.ruc_emisor || '',
       // Quien hizo la venta (no quien la está revisando).
       cajero: venta.cajero || '',
-      logoImagen: await logoParaPdf(cfg?.logo_path ? `${API_URL}${cfg.logo_path}` : null),
+      logoImagen: await logoParaPdf(urlLogo(cfg?.logo_path)),
     });
   };
 
@@ -115,7 +116,7 @@ export default function VerComprobanteVenta({ venta, onCerrar }) {
         pago: await pagoDeVenta(comp.folio_venta || venta.folio),
         telefono: cfg?.telefono,
         email: cfg?.email,
-        logo: cfg?.logo_path ? `${API_URL}${cfg.logo_path}` : null,
+        logo: urlLogo(cfg?.logo_path),
         color: cfg?.color_acento,
         ...(await datosClasicos(comp.folio_venta || venta.folio)),
       });

@@ -1,6 +1,7 @@
 // Impresión de las notas de crédito de la emisión directa: se arman con el
 // documento que se envió a SUNAT (igual que el A4 de facturas y boletas).
-import { api, API_URL } from '../api/api';
+import { api } from '../api/api';
+import { urlLogo } from './logoNegocio';
 import { datosA4DeDocumento, imprimirComprobanteA4, imprimirComprobanteTicket } from './facturaA4';
 
 /** Datos del negocio que el documento no trae (logo, color, contacto). */
@@ -8,7 +9,7 @@ export function extraDelNegocio(cfg, telefono) {
   return {
     telefono: cfg?.telefono || telefono,
     email: cfg?.email,
-    logo: cfg?.logo_path ? `${API_URL}${cfg.logo_path}` : null,
+    logo: urlLogo(cfg?.logo_path),
     color: cfg?.color_acento,
   };
 }

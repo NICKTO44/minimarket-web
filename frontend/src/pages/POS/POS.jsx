@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { urlLogo } from '../../utils/logoNegocio';
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import pdfjsWorker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { api, API_URL, esSinConexion } from '../../api/api';
@@ -762,7 +763,7 @@ export default function POS({
   const [cfgEmisor, setCfgEmisor] = useState(null);
   // Logo del negocio para el ticket. Se precarga: el ticket se imprime
   // apenas termina la venta y el logo tiene que estar listo para salir.
-  const logoNegocio = cfgEmisor?.logo_path ? `${API_URL}${cfgEmisor.logo_path}` : null;
+  const logoNegocio = urlLogo(cfgEmisor?.logo_path);
   useEffect(() => {
     if (logoNegocio) new Image().src = logoNegocio;
   }, [logoNegocio]);
@@ -2344,7 +2345,7 @@ export default function POS({
         direccion: cfgEmisor?.direccion || direccion,
         telefono: cfgEmisor?.telefono || telefono,
         email: cfgEmisor?.email,
-        logo: cfgEmisor?.logo_path ? `${API_URL}${cfgEmisor.logo_path}` : null,
+        logo: urlLogo(cfgEmisor?.logo_path),
         color: cfgEmisor?.color_acento,
       }
     );
@@ -2360,7 +2361,7 @@ export default function POS({
         pago: textoPago(pagoParaImprimir(ultimaVentaParaImprimir?.venta)) || null,
         telefono: cfgEmisor?.telefono || telefono,
         email: cfgEmisor?.email,
-        logo: cfgEmisor?.logo_path ? `${API_URL}${cfgEmisor.logo_path}` : null,
+        logo: urlLogo(cfgEmisor?.logo_path),
         color: cfgEmisor?.color_acento,
         // Venta en tabla: código interno y precio sin IGV en la factura A4.
         ...(ventaTabla ? { columnasRepuesto: true, codigos: await codigosDeVenta(ultimaVentaParaImprimir?.venta?.folio) } : {}),

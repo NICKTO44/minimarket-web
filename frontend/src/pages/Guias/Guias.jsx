@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
+import { urlLogo } from '../../utils/logoNegocio';
 import { FileDown, Printer, RefreshCw, Route, Settings } from 'lucide-react';
-import { api, API_URL } from '../../api/api';
+import { api } from '../../api/api';
 import GuiaImprimible from '../../components/GuiaImprimible';
 import SelectorUbigeo from '../../components/SelectorUbigeo';
 import { fechaCorta } from '../../utils/formato';
@@ -318,7 +319,7 @@ export default function Guias({ esAdmin, nombreTienda, direccion, telefono, ruc 
     direccion: cfgEmisor?.direccion || direccion,
     telefono: cfgEmisor?.telefono || telefono,
     email: cfgEmisor?.email,
-    logo: cfgEmisor?.logo_path ? `${API_URL}${cfgEmisor.logo_path}` : null,
+    logo: urlLogo(cfgEmisor?.logo_path),
     color: cfgEmisor?.color_acento,
   });
 
