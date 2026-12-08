@@ -57,6 +57,7 @@ import { irADireccion, leerDireccion } from './utils/direccion';
 import { usarAppDelNegocio } from './utils/appInstalable';
 import { usarComprobanteClasico } from './utils/comprobanteClasico';
 import { usarLogoTicket } from './utils/logoTicket';
+import { usarAltoContraste } from './utils/altoContraste';
 import { usarEstablecimiento } from './utils/establecimiento';
 import {
   conPermisosDeAdmin,
@@ -97,6 +98,7 @@ import {
   MODULO_VENTA_SIN_CONEXION,
   MODULO_AVISOS_PAGO,
   MODULO_DOLARES,
+  MODULO_ALTO_CONTRASTE,
   planIncluyeModulo,
   MODULO_VARIAS_CAJAS,
   MODULO_INGRESO_RAPIDO,
@@ -634,6 +636,8 @@ function App() {
   usarComprobanteClasico(negocio.modulos.includes(MODULO_COMPROBANTE_CLASICO));
   // Módulo "Logo en el ticket" (utils/logoTicket.js). Sin él, el ticket sale sin logo.
   usarLogoTicket(negocio.modulos.includes(MODULO_LOGO_TICKET));
+  // Módulo "Alto contraste y colores" (utils/altoContraste.js): solo con sesión.
+  usarAltoContraste(logueado && negocio.modulos.includes(MODULO_ALTO_CONTRASTE));
   // Establecimiento anexo: "Sucursal: ..." en las impresiones (utils/establecimiento.js).
   usarEstablecimiento(configuracionTienda?.sucursal);
   const restaurante = negocio.modulos.includes(MODULO_MESAS);

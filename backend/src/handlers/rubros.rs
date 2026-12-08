@@ -212,6 +212,8 @@ pub const MODULO_AVISOS_PAGO: &str = "AVISOS_PAGO";
 /// Dólares: compras, ventas, comprobantes y caja en US$ (todo el sistema
 /// sigue en soles; cada monto en US$ guarda su tipo de cambio).
 pub const MODULO_DOLARES: &str = "DOLARES";
+/// Alto contraste y colores (solo cambia cómo se ve la web; sin rubro).
+pub const MODULO_ALTO_CONTRASTE: &str = "ALTO_CONTRASTE";
 
 pub const RUBRO_TECNOLOGIA: &str = "TECNOLOGIA";
 
@@ -288,6 +290,7 @@ const MODULOS: &[&str] = &[
     MODULO_MAYOR_ELEGIBLE,
     MODULO_AVISOS_PAGO,
     MODULO_DOLARES,
+    MODULO_ALTO_CONTRASTE,
 ];
 
 /// Rubro de un negocio que no eligió ninguno y no atiende en mesas.

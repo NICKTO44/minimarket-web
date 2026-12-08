@@ -75,6 +75,7 @@ import {
 } from '../../utils/repuestos';
 import RecetaVenta, { RECETA_VACIA, recetaParaEnviar } from '../../components/RecetaVenta';
 import { useAlCambiarDeDia } from '../../utils/cambioDeDia';
+import { estiloCategoria } from '../../utils/altoContraste';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
 
@@ -2693,6 +2694,7 @@ export default function POS({
                   type="button"
                   className={`pos-categoria${categoriaActiva === c.id ? ' activo' : ''}`}
                   aria-pressed={categoriaActiva === c.id}
+                  style={estiloCategoria(c.nombre)}
                   onClick={() => {
                     setCategoriaFiltro(c.id);
                     setBusqueda('');
@@ -2731,7 +2733,13 @@ export default function POS({
         <div className="pos-grid">
           {tarjetas.map((p) =>
             p.esModelo ? (
-              <button key={p.id} className="pos-producto-card pos-producto-modelo" onClick={() => elegirTallaDe(p)}>
+              <button
+                key={p.id}
+                className="pos-producto-card pos-producto-modelo"
+                style={estiloCategoria(p.categoria_nombre)}
+                data-categoria={p.categoria_nombre || undefined}
+                onClick={() => elegirTallaDe(p)}
+              >
                 {p.imagen_url && !imagenesFallidas.has(p.id) ? (
                   <img
                     className="pos-producto-imagen"
@@ -2761,6 +2769,8 @@ export default function POS({
                   tresPrecios && preciosExtra.has(p.id) ? ' pos-producto-con-precios' : ''
                 }`}
                 aria-disabled={p.agotado || sinStock(p) || undefined}
+                style={estiloCategoria(p.categoria_nombre)}
+                data-categoria={p.categoria_nombre || undefined}
                 onClick={() => agregarAlCarrito(p)}
               >
                 {p.imagen_url && !imagenesFallidas.has(p.id) ? (
@@ -3417,6 +3427,7 @@ export default function POS({
               <button
                 key={m}
                 className={metodoPago === m ? 'activo' : ''}
+                data-metodo={m}
                 onClick={() => setMetodoPago(m)}
               >
                 {m.replace('_', '/')}

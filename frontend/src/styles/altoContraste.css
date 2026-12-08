@@ -1,0 +1,86 @@
+/* Módulo "Alto contraste y colores" (utils/altoContraste.js). Todo va bajo
+   html.alto-contraste: sin el módulo no se aplica nada. No cambia tamaños,
+   márgenes ni anchos: solo grosor de letra, contraste y colores. */
+
+/* Letra más gruesa y textos más oscuros en todo el sistema. */
+html.alto-contraste #root {
+  color: #0b0f19;
+}
+html.alto-contraste #root :where(p, span, label, td, th, li, button, a, div, input, select, textarea) {
+  font-weight: 600;
+}
+html.alto-contraste #root :where(h1, h2, h3, strong, b) {
+  font-weight: 800;
+}
+html.alto-contraste #root input,
+html.alto-contraste #root select,
+html.alto-contraste #root textarea {
+  border-color: #374151;
+}
+
+/* Punto de venta: filtros de categoría con su color. */
+html.alto-contraste .pos-categoria[style*='--cat'] {
+  border: 2px solid var(--cat);
+  color: var(--cat);
+  background: color-mix(in srgb, var(--cat) 10%, white);
+}
+html.alto-contraste .pos-categoria[style*='--cat'].activo {
+  background: var(--cat);
+  color: #fff;
+}
+
+/* Tarjetas de productos: borde, franja arriba y etiqueta de su categoría. */
+html.alto-contraste .pos-producto-card[style*='--cat'] {
+  position: relative;
+  border: 2px solid color-mix(in srgb, var(--cat) 45%, white);
+  box-shadow: inset 0 6px 0 var(--cat);
+}
+html.alto-contraste .pos-producto-card[data-categoria]::after {
+  content: attr(data-categoria);
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  max-width: calc(100% - 20px);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--cat);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  pointer-events: none;
+}
+html.alto-contraste .pos-producto-nombre,
+html.alto-contraste .pos-producto-precio {
+  font-weight: 800;
+}
+html.alto-contraste .pos-producto-precio {
+  color: #15803d;
+}
+
+/* Botones de pago: cada medio con su color. */
+html.alto-contraste .pos-metodo-pago button[data-metodo] {
+  border-width: 2px;
+  font-weight: 800;
+  border-color: var(--medio);
+  color: var(--medio);
+}
+html.alto-contraste .pos-metodo-pago button[data-metodo].activo {
+  background: var(--medio);
+  color: #fff;
+}
+html.alto-contraste .pos-metodo-pago button[data-metodo='EFECTIVO'] { --medio: #16a34a; }
+html.alto-contraste .pos-metodo-pago button[data-metodo='YAPE'] { --medio: #7c3aed; }
+html.alto-contraste .pos-metodo-pago button[data-metodo='PLIN'] { --medio: #0891b2; }
+html.alto-contraste .pos-metodo-pago button[data-metodo='TARJETA'] { --medio: #2563eb; }
+html.alto-contraste .pos-metodo-pago button[data-metodo='TRANSFERENCIA'] { --medio: #a16207; }
+html.alto-contraste .pos-metodo-pago button[data-metodo='YAPE_PLIN'] { --medio: #7c3aed; }
+
+/* Cobrar: verde fuerte solo cuando se puede cobrar (deshabilitado sigue gris). */
+html.alto-contraste .pos-cobrar:not(:disabled) {
+  background: #15803d;
+  color: #fff;
+  font-weight: 800;
+}
