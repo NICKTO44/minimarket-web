@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowLeft, CalendarClock, FileCheck2, Users } from 'lucide-react';
 import { panelApi } from '../../api/panel';
 import { confirmar } from '../../utils/confirmar';
@@ -237,6 +237,8 @@ function Suscripcion({ negocio, onCambio }) {
 
       <UsoDelPlan uso={negocio.uso} />
 
+      <CargosExtra negocio={negocio} onCambio={onCambio} />
+
       <div className="pnl-caja">
         <h2>Estado actual</h2>
         <div className="pnl-estado-grande">
@@ -451,6 +453,108 @@ function UsoDelPlan({ uso }) {
         Cuentan las boletas y facturas enviadas a SUNAT (también las anuladas). No cuentan notas de crédito, guías, rechazadas ni con error.
         Si pasa del límite no se le corta: sigue emitiendo.
       </p>
+    </div>
+  );
+}
+
+/**
+ * Comprobantes extra de ciclos cerrados. Cristhian los marca pagados cuando
+ * el cliente los paga; el negocio lo ve al instante en su Suscripción.
+ */
+function CargosExtra({ negocio, onCambio }) {
+  const [cargos, setCargos] = useState(null);
+  const [error, setError] = useState('');
+  const [ocupado, setOcupado] = useState(null);
+
+  const cargar = () =>
+    panelApi
+      .cargos(negocio.id)
+      .then((lista) => {
+        setCargos(lista || []);
+        setError('');
+      })
+      .catch((e) => setError(e.message));
+
+  useEffect(() => {
+    cargar();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [negocio.id, negocio.pendiente_extra]);
+
+  const marcar = async (cargo, pagado) => {
+    const ok = await confirmar({
+      titulo: pagado ? '¿Marcar como pagado?' : '¿Volver a pendiente?',
+      mensaje: pagado
+        ? 'El negocio lo verá como pagado en su Suscripción y ya no se le sumará.'
+        : 'Vuelve a quedar como deuda en su Suscripción.',
+      detalle: {
+        etiqueta: `${fechaCorta(cargo.ciclo_inicio)} – ${fechaCorta(cargo.ciclo_fin)}`,
+        valor: `${cargo.extra} extra · ${soles(cargo.monto)}`,
+      },
+      textoConfirmar: pagado ? 'Marcar pagado' : 'Volver a pendiente',
+      tipo: 'normal',
+      icono: 'tiempo',
+    });
+    if (!ok) return;
+    setOcupado(cargo.id);
+    try {
+      await panelApi.marcarCargo(cargo.id, pagado);
+      await cargar();
+      onCambio?.();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setOcupado(null);
+    }
+  };
+
+  const pendiente = (cargos || []).filter((c) => c.estado === 'PENDIENTE').reduce((s, c) => s + c.monto, 0);
+
+  return (
+    <div className="pnl-caja pnl-ancho">
+      <h2>Comprobantes extra de ciclos cerrados</h2>
+      {error && <p className="pnl-aviso pnl-aviso-error">{error}</p>}
+      {!cargos ? (
+        <p className="pnl-nota">Cargando...</p>
+      ) : cargos.length === 0 ? (
+        <p className="pnl-nota">No tiene comprobantes extra de ciclos anteriores.</p>
+      ) : (
+        <>
+          <ul className="pnl-cargos">
+            {cargos.map((c) => (
+              <li key={c.id} className="pnl-cargo">
+                <span>
+                  <strong>
+                    {fechaCorta(c.ciclo_inicio)} – {fechaCorta(c.ciclo_fin)}
+                  </strong>
+                  <small>
+                    {c.usados} de {c.limite} · {c.extra} extra × {soles(c.precio_extra)}
+                  </small>
+                </span>
+                <span className={c.estado === 'PAGADO' ? 'pnl-texto-verde' : 'pnl-texto-rojo'}>
+                  {soles(c.monto)} · {c.estado === 'PAGADO' ? `Pagado ${c.pagado_en ? fechaCorta(c.pagado_en) : ''}` : 'Pendiente'}
+                </span>
+                <button
+                  type="button"
+                  className="pnl-boton"
+                  disabled={ocupado === c.id}
+                  onClick={() => marcar(c, c.estado !== 'PAGADO')}
+                >
+                  {c.estado === 'PAGADO' ? 'Volver a pendiente' : 'Marcar pagado'}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="pnl-nota">
+            {pendiente > 0 ? (
+              <>
+                Por cobrar: <strong className="pnl-texto-rojo">{soles(pendiente)}</strong>. Márcalo pagado cuando el cliente te lo pague.
+              </>
+            ) : (
+              'Todo pagado.'
+            )}
+          </p>
+        </>
+      )}
     </div>
   );
 }

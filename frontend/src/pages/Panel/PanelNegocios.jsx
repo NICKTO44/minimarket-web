@@ -57,6 +57,7 @@ export default function PanelNegocios({ onAbrir }) {
       ATENCION: lista.filter((n) => tono(n) !== 'verde').length,
       DIRECTO: lista.filter((n) => n.facturacion?.modo === 'DIRECTO').length,
       EXCESO: lista.filter((n) => n.uso?.extra > 0).length,
+      PENDIENTE: lista.filter((n) => n.pendiente_extra > 0).length,
     };
   }, [porGrupo, grupo]);
 
@@ -68,6 +69,7 @@ export default function PanelNegocios({ onAbrir }) {
         if (filtro === 'ATENCION') return situacion(n).tono !== 'verde';
         if (filtro === 'DIRECTO') return n.facturacion?.modo === 'DIRECTO';
         if (filtro === 'EXCESO') return n.uso?.extra > 0;
+        if (filtro === 'PENDIENTE') return n.pendiente_extra > 0;
         return true;
       })
       .filter(
@@ -83,6 +85,7 @@ export default function PanelNegocios({ onAbrir }) {
     ['ATENCION', 'Requieren atención'],
     ['DIRECTO', 'Emisión directa'],
     ['EXCESO', 'Pasaron su plan'],
+    ['PENDIENTE', 'Extra por cobrar'],
   ];
 
   return (
@@ -130,7 +133,7 @@ export default function PanelNegocios({ onAbrir }) {
           <button
             key={clave}
             type="button"
-            className={`pnl-tarjeta${filtro === clave ? ' activo' : ''}${(clave === 'ATENCION' && conteo.ATENCION > 0) || (clave === 'EXCESO' && conteo.EXCESO > 0) ? ' alerta' : ''}`}
+            className={`pnl-tarjeta${filtro === clave ? ' activo' : ''}${(clave === 'ATENCION' && conteo.ATENCION > 0) || (clave === 'EXCESO' && conteo.EXCESO > 0) || (clave === 'PENDIENTE' && conteo.PENDIENTE > 0) ? ' alerta' : ''}`}
             onClick={() => setFiltro(clave)}
           >
             <strong>{negocios ? conteo[clave] : '—'}</strong>
@@ -179,7 +182,7 @@ export default function PanelNegocios({ onAbrir }) {
                 <span role="cell">
                   <span className={`pnl-chip pnl-chip-${f.tono}`}>{f.texto}</span>
                 </span>
-                <UsoCorto uso={n.uso} />
+                <UsoCorto uso={n.uso} pendiente={n.pendiente_extra} />
                 <ChevronRight size={18} className="pnl-flecha" aria-hidden="true" />
               </button>
             );
@@ -200,7 +203,7 @@ export default function PanelNegocios({ onAbrir }) {
 }
 
 /** Barra corta del plan en la lista: "132 / 250" y lo extra si pasó. */
-function UsoCorto({ uso }) {
+function UsoCorto({ uso, pendiente = 0 }) {
   if (!uso) {
     return (
       <span className="pnl-uso" role="cell">
@@ -221,6 +224,7 @@ function UsoCorto({ uso }) {
         {String(uso.plan || '').replace(/^Plan /i, '').replace(/^./, (c) => c.toUpperCase())} ·{' '}
         {uso.extra > 0 ? `+${uso.extra} extra · ${soles(uso.monto_extra)}` : `Quedan ${uso.limite - uso.usados}`}
       </small>
+      {pendiente > 0 && <small className="pnl-texto-rojo">Extra por cobrar: {soles(pendiente)}</small>}
     </span>
   );
 }

@@ -70,6 +70,9 @@ export const panelApi = {
   cambiarTipo: (id, tipo) => pedir(`/panel/negocios/${id}/tipo`, { metodo: 'PUT', cuerpo: { tipo } }),
   // BASICO, COMERCIAL o PRO: límite de comprobantes y mensualidad del negocio.
   cambiarPlan: (id, plan) => pedir(`/panel/negocios/${id}/plan`, { metodo: 'PUT', cuerpo: { plan } }),
+  // Comprobantes extra de ciclos cerrados y marcarlos pagados (o devolverlos a pendiente).
+  cargos: (id) => pedir(`/panel/negocios/${id}/cargos`),
+  marcarCargo: (cargoId, pagado) => pedir(`/panel/cargos/${cargoId}`, { metodo: 'PUT', cuerpo: { pagado } }),
   fijarVencimiento: (id, fecha) => pedir(`/panel/negocios/${id}/vencimiento`, { metodo: 'PUT', cuerpo: { fecha } }),
   cambiarDireccion: (id, direccion) => pedir(`/panel/negocios/${id}/direccion`, { metodo: 'PUT', cuerpo: { direccion } }),
 

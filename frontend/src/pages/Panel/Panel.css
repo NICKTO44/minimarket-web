@@ -1146,3 +1146,37 @@ button.pnl-fila:hover {
 .pnl-usuario-datos span {
   font-size: 13px;
 }
+
+/* Comprobantes extra de ciclos cerrados (PanelNegocio: CargosExtra). */
+.pnl-cargos {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pnl-cargo {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid #eef0f2;
+}
+
+.pnl-cargo > span:first-child {
+  display: flex;
+  flex-direction: column;
+}
+
+.pnl-cargo small {
+  color: #6b7280;
+}
+
+@media (max-width: 640px) {
+  .pnl-cargo {
+    grid-template-columns: 1fr;
+  }
+}

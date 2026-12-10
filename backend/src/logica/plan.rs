@@ -236,6 +236,15 @@ pub async fn uso_del_negocio(
     let vence = fecha_vencimiento.and_then(|f| NaiveDate::parse_from_str(f.get(..10).unwrap_or(f), "%Y-%m-%d").ok());
     let registro = fecha_creacion.and_then(registro_en_lima);
     let (inicio, siguiente, incluye_prueba) = ciclo_con_prueba(vence, registro, hoy);
+    let (boletas, facturas) = contar_comprobantes(conn, inicio, siguiente).await?;
+    let mut uso = calcular(plan, inicio, siguiente, boletas, facturas);
+    uso.incluye_prueba = incluye_prueba;
+    Ok(uso)
+}
+
+/// Boletas y facturas de [inicio, siguiente) que cuentan para el plan.
+/// También la usan los cargos extra de ciclos cerrados (logica/cargos_extra.rs).
+pub async fn contar_comprobantes(conn: &libsql::Connection, inicio: NaiveDate, siguiente: NaiveDate) -> Result<(i64, i64), String> {
     let mut filas = conn
         .query(
             "SELECT COALESCE(SUM(CASE WHEN tipo = 'BOLETA' THEN 1 ELSE 0 END), 0),
@@ -249,13 +258,10 @@ pub async fn uso_del_negocio(
         )
         .await
         .map_err(|e| e.to_string())?;
-    let (boletas, facturas) = match filas.next().await.map_err(|e| e.to_string())? {
+    Ok(match filas.next().await.map_err(|e| e.to_string())? {
         Some(f) => (f.get::<i64>(0).unwrap_or(0), f.get::<i64>(1).unwrap_or(0)),
         None => (0, 0),
-    };
-    let mut uso = calcular(plan, inicio, siguiente, boletas, facturas);
-    uso.incluye_prueba = incluye_prueba;
-    Ok(uso)
+    })
 }
 
 #[cfg(test)]

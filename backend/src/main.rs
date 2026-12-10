@@ -86,6 +86,10 @@ async fn main() {
     if let Err(e) = handlers::panel::preparar_planes(&conn_central).await {
         eprintln!("⚠️  No se pudo preparar el plan de los negocios: {}", e);
     }
+    // Comprobantes extra de ciclos cerrados (pendientes de cobro): crea la tabla si falta.
+    if let Err(e) = minimarket_backend::logica::cargos_extra::preparar(&conn_central).await {
+        eprintln!("⚠️  No se pudo preparar la tabla de comprobantes extra: {}", e);
+    }
 
     let state = Arc::new(AppState {
         db,
@@ -583,6 +587,7 @@ async fn main() {
         .route("/suscripcion/canjear-codigo", post(handlers::suscripcion::canjear_codigo))
         .route("/suscripcion/estado", get(handlers::suscripcion::estado_suscripcion))
         .route("/suscripcion/uso", get(handlers::suscripcion::uso_plan))
+        .route("/suscripcion/cargos", get(handlers::suscripcion::cargos_extra))
         .route_layer(axum::middleware::from_fn_with_state(state.clone(), middleware_auth::requiere_auth));
 
     // Panel de Monspeet (el dueño del sistema, no un negocio). Su propio
@@ -599,6 +604,8 @@ async fn main() {
         .route("/panel/negocios/:id/direccion", axum::routing::put(handlers::panel::cambiar_direccion))
         .route("/panel/negocios/:id/tipo", axum::routing::put(handlers::panel::cambiar_tipo))
         .route("/panel/negocios/:id/plan", axum::routing::put(handlers::panel::cambiar_plan))
+        .route("/panel/negocios/:id/cargos", get(handlers::panel::cargos_negocio))
+        .route("/panel/cargos/:id", axum::routing::put(handlers::panel::marcar_cargo))
         .route("/panel/negocios/:id/facturacion", get(handlers::panel::detalle_facturacion))
         .route("/panel/negocios/:id/facturacion/datos", axum::routing::put(handlers::panel::guardar_datos))
         .route("/panel/negocios/:id/facturacion/establecimiento", axum::routing::put(handlers::panel::guardar_establecimiento))

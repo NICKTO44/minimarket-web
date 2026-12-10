@@ -63,10 +63,46 @@ pub async fn uso_plan(
     let registro = state.tiendas.fecha_creacion(claims.tienda_id).await;
     // Su plan (Básico, Comercial o Pro); sin plan guardado, el Básico.
     let plan = crate::logica::plan::Plan::por_codigo(state.tiendas.plan(claims.tienda_id).await.as_deref());
+    // De paso guarda el extra de sus ciclos ya cerrados (logica/cargos_extra.rs).
+    if let Ok(central) = state.tiendas.conexion_central() {
+        if let Err(e) = crate::logica::cargos_extra::registrar_cerrados(
+            &central,
+            &conn,
+            claims.tienda_id,
+            tienda.fecha_vencimiento.as_deref(),
+            registro.as_deref(),
+            &plan,
+        )
+        .await
+        {
+            eprintln!("⚠️  No se pudieron guardar los comprobantes extra de '{}': {}", tienda.identificador, e);
+        }
+    }
     crate::logica::plan::uso_del_negocio(&conn, tienda.fecha_vencimiento.as_deref(), registro.as_deref(), &plan)
         .await
         .map(Json)
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))
+}
+
+#[derive(Serialize)]
+pub struct CargosExtraResponse {
+    pub cargos: Vec<crate::logica::cargos_extra::CargoExtra>,
+    /// Suma de los que siguen pendientes (S/).
+    pub pendiente: f64,
+}
+
+/// GET /suscripcion/cargos — comprobantes extra de ciclos cerrados, pagados o
+/// pendientes. Solo lectura: se marcan pagados desde el panel de Monspeet.
+pub async fn cargos_extra(
+    Extension(claims): Extension<Claims>,
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<CargosExtraResponse>, (StatusCode, String)> {
+    let central = state.tiendas.conexion_central().map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
+    let cargos = crate::logica::cargos_extra::listar(&central, claims.tienda_id)
+        .await
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
+    let pendiente = crate::logica::cargos_extra::total_pendiente(&cargos);
+    Ok(Json(CargosExtraResponse { cargos, pendiente }))
 }
 
 #[derive(Deserialize)]

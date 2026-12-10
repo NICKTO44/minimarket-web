@@ -568,6 +568,8 @@ export const api = {
   canjearCodigo: (codigo) => request('/suscripcion/canjear-codigo', { method: 'POST', body: JSON.stringify({ codigo }) }),
   suscripcionEstado: () => request('/suscripcion/estado'),
   suscripcionUso: () => request('/suscripcion/uso'),
+  // Comprobantes extra de ciclos cerrados: { cargos, pendiente }.
+  suscripcionCargos: () => request('/suscripcion/cargos'),
   // `clave`: la firma del enlace (?k=...); sin ella el servidor no lo muestra.
   comprobantePublico: async (identificador, id, clave) => {
     const k = clave ? `?k=${encodeURIComponent(clave)}` : '';

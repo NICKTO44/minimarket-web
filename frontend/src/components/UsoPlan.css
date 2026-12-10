@@ -120,3 +120,55 @@
   color: #6b7280;
   font-size: 14px;
 }
+
+/* Comprobantes extra de ciclos cerrados y total informativo. */
+.uso-plan-cargos {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #eef0f2;
+}
+
+.uso-plan-cargos h4 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.uso-plan-cargos ul {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13.5px;
+}
+
+.uso-plan-cargos li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.uso-plan-boton {
+  padding: 8px 14px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: white;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.uso-plan-boton:hover {
+  background: #f3f4f6;
+}
+
+.uso-plan-total {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f3f4f6;
+  font-size: 14px;
+}

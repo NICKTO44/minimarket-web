@@ -19,12 +19,20 @@ const soles = (n) => `S/ ${Number(n || 0).toFixed(2)}`;
 export default function UsoPlan() {
   const [uso, setUso] = useState(null);
   const [error, setError] = useState('');
+  // Comprobantes extra de ciclos cerrados (se marcan pagados desde Monspeet).
+  const [cargos, setCargos] = useState({ cargos: [], pendiente: 0 });
+  const [verTotal, setVerTotal] = useState(false);
 
   useEffect(() => {
     let vivo = true;
+    // Primero el uso (de paso guarda los ciclos recién cerrados) y luego los cargos.
     api
       .suscripcionUso()
-      .then((u) => vivo && setUso(u))
+      .then((u) => {
+        if (!vivo) return;
+        setUso(u);
+        return api.suscripcionCargos().then((c) => vivo && c && setCargos(c));
+      })
       .catch((e) => vivo && setError(e.message));
     return () => {
       vivo = false;
@@ -88,6 +96,41 @@ export default function UsoPlan() {
             a tu siguiente mensualidad.
           </p>
         )
+      )}
+
+      {cargos.cargos.length > 0 && (
+        <div className="uso-plan-cargos">
+          <h4>Comprobantes extra de meses anteriores</h4>
+          <ul>
+            {cargos.cargos.map((c) => (
+              <li key={c.id}>
+                <span>
+                  {fecha(c.ciclo_inicio)} – {fecha(c.ciclo_fin)} · {c.extra} extra × {soles(c.precio_extra)}
+                </span>
+                <span className={c.estado === 'PAGADO' ? 'uso-plan-texto-verde' : 'uso-plan-texto-rojo'}>
+                  {soles(c.monto)} · {c.estado === 'PAGADO' ? 'Pagado' : 'Pendiente'}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <button type="button" className="uso-plan-boton" onClick={() => setVerTotal((v) => !v)}>
+            Calcular total a pagar
+          </button>
+          {verTotal && (
+            <p className="uso-plan-total">
+              {cargos.pendiente > 0 ? (
+                <>
+                  Tu mensualidad {soles(uso.precio)} + comprobantes extra {soles(cargos.pendiente)} ={' '}
+                  <strong>{soles(uso.precio + cargos.pendiente)}</strong>
+                </>
+              ) : (
+                <>
+                  No tienes comprobantes extra pendientes. Tu mensualidad es <strong>{soles(uso.precio)}</strong>.
+                </>
+              )}
+            </p>
+          )}
+        </div>
       )}
 
       <p className="uso-plan-nota">

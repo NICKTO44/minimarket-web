@@ -31,6 +31,7 @@ use crate::handlers::facturacion_directa::{leer_emisor, servidor_lycet};
 use crate::licencias_logica::{calcular_nueva_fecha, generar_codigo, hoy, normalizar_unidad, parsear_fecha};
 use crate::logica::alta_sunat::{self, AltaHecha, Chequeo, CAMPOS};
 use crate::logica::certificado;
+use crate::logica::cargos_extra::{self, CargoExtra};
 use crate::logica::plan::{normalizar_plan, uso_del_negocio, Plan, UsoPlan, PLAN_BASICO};
 use crate::tenants::{NivelAcceso, TiendaConexion};
 use crate::AppState;
@@ -171,6 +172,8 @@ pub struct NegocioPanel {
     /// Boletas y facturas del ciclo frente a su plan. None si no se pudo
     /// leer su base.
     pub uso: Option<UsoPlan>,
+    /// Comprobantes extra de ciclos cerrados aún sin pagar (S/). 0 si no debe nada.
+    pub pendiente_extra: f64,
 }
 
 fn acceso_de(tienda: &TiendaConexion) -> (String, Option<String>) {
@@ -223,7 +226,16 @@ async fn resumen_facturacion(state: &AppState, tienda: &TiendaConexion) -> Factu
 
 async fn uso_de(state: &AppState, tienda: &TiendaConexion, fecha_creacion: Option<&str>, plan: &str) -> Option<UsoPlan> {
     let conn = state.tiendas.conectar_cacheado(tienda).await.ok()?.connect().ok()?;
-    uso_del_negocio(&conn, tienda.fecha_vencimiento.as_deref(), fecha_creacion, &Plan::por_codigo(Some(plan))).await.ok()
+    let plan = Plan::por_codigo(Some(plan));
+    // De paso guarda el extra de sus ciclos ya cerrados (logica/cargos_extra.rs).
+    if let Ok(central) = state.tiendas.conexion_central() {
+        if let Err(e) =
+            cargos_extra::registrar_cerrados(&central, &conn, tienda.id, tienda.fecha_vencimiento.as_deref(), fecha_creacion, &plan).await
+        {
+            eprintln!("⚠️  No se pudieron guardar los comprobantes extra de '{}': {}", tienda.identificador, e);
+        }
+    }
+    uso_del_negocio(&conn, tienda.fecha_vencimiento.as_deref(), fecha_creacion, &plan).await.ok()
 }
 
 pub async fn listar_negocios(State(state): State<Arc<AppState>>) -> Result<Json<Vec<NegocioPanel>>, Fallo> {
@@ -279,6 +291,8 @@ pub async fn listar_negocios(State(state): State<Arc<AppState>>) -> Result<Json<
         (resumen_facturacion(&state, t).await, uso_de(&state, t, creacion.get(&t.id).map(String::as_str), &plan_de(t.id)).await)
     }))
     .await;
+    // Después de calcular el uso: ahí se guardan los ciclos recién cerrados.
+    let pendientes = cargos_extra::pendientes_por_negocio(&central).await.unwrap_or_default();
 
     let negocios = tiendas
         .iter()
@@ -301,6 +315,7 @@ pub async fn listar_negocios(State(state): State<Arc<AppState>>) -> Result<Json<
                 plan: plan_de(t.id),
                 facturacion,
                 uso,
+                pendiente_extra: pendientes.get(&t.id).copied().unwrap_or(0.0),
             }
         })
         .collect();
@@ -475,6 +490,30 @@ pub async fn cambiar_plan(State(state): State<Arc<AppState>>, Path(id): Path<i64
             nombre, detalle.nombre.to_lowercase(), detalle.limite, detalle.precio
         ),
     })))
+}
+
+/// GET /panel/negocios/:id/cargos — sus comprobantes extra de ciclos cerrados.
+pub async fn cargos_negocio(State(state): State<Arc<AppState>>, Path(id): Path<i64>) -> Result<Json<Vec<CargoExtra>>, Fallo> {
+    let central = state.tiendas.conexion_central().map_err(interno)?;
+    cargos_extra::listar(&central, id).await.map(Json).map_err(interno)
+}
+
+#[derive(Deserialize)]
+pub struct MarcarCargo {
+    pub pagado: bool,
+}
+
+/// PUT /panel/cargos/:id — marcar pagado (o devolver a pendiente si fue un error).
+/// El negocio lo ve al instante en su Suscripción.
+pub async fn marcar_cargo(State(state): State<Arc<AppState>>, Path(id): Path<i64>, Json(datos): Json<MarcarCargo>) -> Result<Json<Value>, Fallo> {
+    let central = state.tiendas.conexion_central().map_err(interno)?;
+    match cargos_extra::marcar(&central, id, datos.pagado).await.map_err(interno)? {
+        None => Err((StatusCode::NOT_FOUND, "Ese cargo no existe.".to_string())),
+        Some(_) => Ok(Json(serde_json::json!({
+            "ok": true,
+            "mensaje": if datos.pagado { "Marcado como pagado." } else { "Vuelve a quedar pendiente." },
+        }))),
+    }
 }
 
 #[derive(Deserialize)]

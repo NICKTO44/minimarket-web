@@ -11,6 +11,7 @@ pub mod alta_sunat;
 pub mod notas_credito;
 pub mod anulaciones;
 pub mod plan;
+pub mod cargos_extra;
 pub mod enlace_publico;
 pub mod imagen;
 pub mod pantallas;
