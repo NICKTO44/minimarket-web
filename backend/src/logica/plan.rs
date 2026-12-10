@@ -158,12 +158,14 @@ pub fn ciclo_con_prueba(
 ) -> (NaiveDate, NaiveDate, bool) {
     let (inicio, siguiente) = ciclo(vencimiento, hoy);
     if let (Some(_), Some(registro)) = (vencimiento, registro) {
-        let fin_prueba = registro + Duration::days(DIAS_PRUEBA_GRATIS);
         let inicio_anterior = mover_meses(inicio, -1);
-        // registro < inicio: la prueba quedó antes de este ciclo (durante la
-        // prueba el ciclo ya la incluye). inicio_anterior < fin_prueba: no
-        // hubo un ciclo pagado completo entre la prueba y este.
-        if registro < inicio && inicio_anterior < fin_prueba {
+        // Solo el ciclo que sigue al del registro suma la prueba: el negocio
+        // se registró dentro del ciclo anterior (inicio_anterior <= registro
+        // < inicio). Antes se miraba si la prueba terminaba dentro del ciclo
+        // anterior, y cuando terminaba a mitad de un ciclo ya pagado (PFASA:
+        // registro 4-nov, ciclos del 6) el ciclo siguiente también contaba
+        // desde el registro y la barra no volvía a 0.
+        if inicio_anterior <= registro && registro < inicio {
             return (registro, siguiente, true);
         }
     }
@@ -412,16 +414,32 @@ mod pruebas {
     }
 
     /// Renovó varios días después de que venciera la prueba (en modo
-    /// lectura no pudo emitir): el primer ciclo igual suma la prueba.
+    /// lectura no pudo emitir): el ciclo que pagó empieza normal; lo emitido
+    /// en la prueba no se suma (queda a favor del cliente).
     #[test]
     fn renovo_tarde() {
         let registro = Some(f("2026-10-09"));
         // Prueba hasta el 24-oct; renovó el 14-nov hasta el 14-dic.
         let vence = Some(f("2026-12-14"));
-        assert_eq!(ciclo_con_prueba(vence, registro, f("2026-11-20")), (f("2026-10-09"), f("2026-12-14"), true));
+        assert_eq!(ciclo_con_prueba(vence, registro, f("2026-11-20")), (f("2026-11-14"), f("2026-12-14"), false));
         // Su segundo ciclo, normal.
         let vence = Some(f("2027-01-14"));
         assert_eq!(ciclo_con_prueba(vence, registro, f("2026-12-14")), (f("2026-12-14"), f("2027-01-14"), false));
+    }
+
+    /// PFASA: se registró el 4-nov y paga los días 6. Su primer ciclo
+    /// (6-nov al 5-dic) suma la prueba; el del 6-dic ya empieza de 0.
+    #[test]
+    fn prueba_termina_a_mitad_de_un_ciclo_pagado() {
+        let registro = Some(f("2026-11-04"));
+        let vence = Some(f("2026-12-06"));
+        assert_eq!(ciclo_con_prueba(vence, registro, f("2026-11-20")), (f("2026-11-04"), f("2026-12-06"), true));
+        let vence = Some(f("2027-01-06"));
+        assert_eq!(ciclo_con_prueba(vence, registro, f("2026-12-09")), (f("2026-12-06"), f("2027-01-06"), false));
+        // Samantha: registro 7-nov, paga los 10: el 10-dic vuelve a 0.
+        let registro = Some(f("2026-11-07"));
+        let vence = Some(f("2027-01-10"));
+        assert_eq!(ciclo_con_prueba(vence, registro, f("2026-12-10")), (f("2026-12-10"), f("2027-01-10"), false));
     }
 
     #[test]

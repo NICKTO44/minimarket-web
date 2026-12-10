@@ -5,8 +5,10 @@ use rand::Rng;
 /// o escribirlos a mano (sin 0/O, sin 1/I/L).
 const ALFABETO: &[u8] = b"23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 
+/// Hoy en Perú (UTC-5). Con UTC, después de las 7 p. m. de Lima ya era el
+/// día siguiente: el vencimiento y los días restantes se corrían un día.
 pub fn hoy() -> NaiveDate {
-    Utc::now().date_naive()
+    (Utc::now() - chrono::Duration::hours(5)).date_naive()
 }
 
 pub fn parsear_fecha(s: &str) -> Option<NaiveDate> {

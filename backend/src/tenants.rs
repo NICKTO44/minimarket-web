@@ -1,4 +1,3 @@
-use chrono::Utc;
 use libsql::Builder;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -63,7 +62,9 @@ impl TiendaConexion {
         }
 
         if let Some(fecha_limite) = &self.fecha_vencimiento {
-            let hoy = Utc::now().format("%Y-%m-%d").to_string();
+            // Fecha de Perú: con UTC la cuenta vencía a las 7 p. m. del
+            // último día (en Lima ya era "mañana" para el servidor).
+            let hoy = crate::logica::tiempo::hoy_lima();
             // Comparación de strings en formato YYYY-MM-DD es válida
             // lexicográficamente (mismo orden que cronológico).
             if fecha_limite.as_str() < hoy.as_str() {
