@@ -17,7 +17,7 @@
 //! El Básico es el de todos los que no tienen otro y se configura en el .env
 //! del backend (todos opcionales):
 //!   PLAN_NOMBRE=Plan básico
-//!   PLAN_PRECIO=49            (mensualidad, S/)
+//!   PLAN_PRECIO=57            (mensualidad con IGV, S/)
 //!   PLAN_LIMITE=250           (boletas + facturas incluidas por ciclo)
 //!   PLAN_PRECIO_EXTRA=0.20    (S/ por cada comprobante sobre el límite)
 //!
@@ -53,7 +53,7 @@ impl Plan {
         let nombre = std::env::var("PLAN_NOMBRE").ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
         Plan {
             nombre: nombre.unwrap_or_else(|| "Plan básico".to_string()),
-            precio: numero_env("PLAN_PRECIO", 49.0),
+            precio: numero_env("PLAN_PRECIO", 57.0),
             limite: numero_env("PLAN_LIMITE", 250.0).round() as i64,
             precio_extra: numero_env("PLAN_PRECIO_EXTRA", 0.20),
         }
@@ -72,8 +72,8 @@ impl Plan {
             precio_extra,
         };
         match codigo.and_then(normalizar_plan) {
-            Some(PLAN_COMERCIAL) => otro("Plan comercial", 89.0, 700),
-            Some(PLAN_PRO) => otro("Plan pro", 149.0, 1800),
+            Some(PLAN_COMERCIAL) => otro("Plan comercial", 105.0, 700),
+            Some(PLAN_PRO) => otro("Plan pro", 175.0, 1800),
             _ => basico,
         }
     }
@@ -320,9 +320,9 @@ mod pruebas {
         assert_eq!(normalizar_plan("Pro"), Some(PLAN_PRO));
         assert_eq!(normalizar_plan("premium"), None);
         let comercial = Plan::por_codigo(Some("COMERCIAL"));
-        assert_eq!((comercial.nombre.as_str(), comercial.precio, comercial.limite), ("Plan comercial", 89.0, 700));
+        assert_eq!((comercial.nombre.as_str(), comercial.precio, comercial.limite), ("Plan comercial", 105.0, 700));
         let pro = Plan::por_codigo(Some("PRO"));
-        assert_eq!((pro.nombre.as_str(), pro.precio, pro.limite), ("Plan pro", 149.0, 1800));
+        assert_eq!((pro.nombre.as_str(), pro.precio, pro.limite), ("Plan pro", 175.0, 1800));
         // Sin plan o con uno desconocido: el Básico de siempre.
         assert_eq!(Plan::por_codigo(None), Plan::desde_env());
         assert_eq!(Plan::por_codigo(Some("otro")), Plan::desde_env());

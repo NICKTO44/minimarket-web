@@ -168,9 +168,9 @@ function Suscripcion({ negocio, onCambio }) {
   // Plan del negocio: cambia su límite de comprobantes y su mensualidad.
   const plan = negocio.plan || 'BASICO';
   const PLANES = [
-    ['BASICO', 'Básico', 'S/ 49 · 250 al mes'],
-    ['COMERCIAL', 'Comercial', 'S/ 89 · 700 al mes'],
-    ['PRO', 'Pro', 'S/ 149 · 1,800 al mes'],
+    ['BASICO', 'Básico', 'S/ 57 · 250 al mes'],
+    ['COMERCIAL', 'Comercial', 'S/ 105 · 700 al mes'],
+    ['PRO', 'Pro', 'S/ 175 · 1,800 al mes'],
   ];
   const cambiarPlan = async (nuevo) => {
     if (nuevo === plan) return;
