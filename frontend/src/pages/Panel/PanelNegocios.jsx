@@ -1,8 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronRight, Plus, RefreshCw, Search } from 'lucide-react';
+import { Check, ChevronRight, MessageCircle, Plus, RefreshCw, Search } from 'lucide-react';
 import { panelApi } from '../../api/panel';
 import PanelNuevoNegocio from './PanelNuevoNegocio';
-import { fechaCorta, modoFacturacion, situacion, soles, textoDias, tonoUso } from './formato';
+import {
+  DIAS_RECORDATORIO,
+  enlaceWhatsapp,
+  fechaCorta,
+  mensajeRecordatorio,
+  modoFacturacion,
+  numeroWhatsapp,
+  recordatorioEnviado,
+  situacion,
+  soles,
+  textoDias,
+  tonoUso,
+} from './formato';
 
 /** Todos los negocios, con su suscripción y su modo de facturación. */
 export default function PanelNegocios({ onAbrir }) {
@@ -106,6 +118,8 @@ export default function PanelNegocios({ onAbrir }) {
       </div>
 
       {creando && <PanelNuevoNegocio onCreado={cargar} onCerrar={() => setCreando(false)} />}
+
+      {negocios && <Recordatorios negocios={porGrupo.CLIENTE} onCambio={cargar} onAbrir={onAbrir} />}
 
       <div className="pnl-segmentos pnl-grupos" role="radiogroup" aria-label="Tipo de negocio">
         {[
@@ -226,5 +240,105 @@ function UsoCorto({ uso, pendiente = 0 }) {
       </small>
       {pendiente > 0 && <small className="pnl-texto-rojo">Extra por cobrar: {soles(pendiente)}</small>}
     </span>
+  );
+}
+
+/**
+ * Clientes que vencen en los próximos días (hasta hoy), con un botón que abre
+ * WhatsApp con el recordatorio ya escrito. Al enviarlo queda "Enviado" hasta
+ * que renueve (el aviso dentro del sistema solo lo ve el admin y no sale en el POS).
+ */
+function Recordatorios({ negocios, onCambio, onAbrir }) {
+  const [ocupado, setOcupado] = useState(null);
+  const [error, setError] = useState('');
+  const [numeros, setNumeros] = useState({});
+
+  const lista = negocios
+    .filter((n) => n.estado !== 'SUSPENDIDO' && n.dias_restantes != null && n.dias_restantes >= 0 && n.dias_restantes <= DIAS_RECORDATORIO)
+    .sort((a, b) => a.dias_restantes - b.dias_restantes);
+  if (lista.length === 0) return null;
+  const pendientes = lista.filter((n) => !recordatorioEnviado(n)).length;
+
+  const enviar = async (n, numero) => {
+    // Primero se abre WhatsApp (en el mismo clic, para que el navegador no lo bloquee).
+    window.open(enlaceWhatsapp(numero, mensajeRecordatorio(n)), '_blank', 'noopener');
+    setOcupado(n.id);
+    setError('');
+    try {
+      await panelApi.marcarRecordatorio(n.id);
+      await onCambio();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setOcupado(null);
+    }
+  };
+
+  const guardarNumero = async (n) => {
+    setOcupado(n.id);
+    setError('');
+    try {
+      await panelApi.cambiarWhatsapp(n.id, numeros[n.id] || '');
+      await onCambio();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setOcupado(null);
+    }
+  };
+
+  return (
+    <div className="pnl-caja pnl-recordatorios">
+      <h2>
+        Recordar vencimiento{' '}
+        <span className={`pnl-chip pnl-chip-${pendientes > 0 ? 'ambar' : 'verde'}`}>
+          {pendientes > 0 ? `${pendientes} por escribir` : 'Todos avisados'}
+        </span>
+      </h2>
+      <p className="pnl-nota">Clientes que vencen en {DIAS_RECORDATORIO} días o menos. El botón abre tu WhatsApp con el mensaje listo; revísalo y envíalo.</p>
+      <ul className="pnl-recordatorio-lista">
+        {lista.map((n) => {
+          const numero = numeroWhatsapp(n);
+          const enviado = recordatorioEnviado(n);
+          return (
+            <li key={n.id} className="pnl-recordatorio">
+              <button type="button" className="pnl-boton-texto pnl-recordatorio-negocio" onClick={() => onAbrir(n)}>
+                <strong>{n.nombre}</strong>
+                <small className={n.dias_restantes <= 1 ? 'pnl-texto-rojo' : 'pnl-texto-ambar'}>
+                  {textoDias(n.dias_restantes)} · {fechaCorta(n.fecha_vencimiento)}
+                </small>
+              </button>
+              {numero ? (
+                <>
+                  <small className="pnl-tenue">+{numero}{!n.whatsapp ? ' (teléfono del negocio)' : ''}</small>
+                  <button
+                    type="button"
+                    className={`pnl-boton${enviado ? '' : ' pnl-boton-principal'}`}
+                    disabled={ocupado === n.id}
+                    onClick={() => enviar(n, numero)}
+                  >
+                    {enviado ? <Check size={15} /> : <MessageCircle size={15} />} {enviado ? 'Enviado · reenviar' : 'Enviar por WhatsApp'}
+                  </button>
+                </>
+              ) : (
+                <span className="pnl-linea">
+                  <input
+                    value={numeros[n.id] || ''}
+                    onChange={(e) => setNumeros((v) => ({ ...v, [n.id]: e.target.value }))}
+                    placeholder="Celular del dueño"
+                    inputMode="tel"
+                    aria-label={`WhatsApp de ${n.nombre}`}
+                  />
+                  <button type="button" className="pnl-boton" disabled={ocupado === n.id || !(numeros[n.id] || '').trim()} onClick={() => guardarNumero(n)}>
+                    Guardar
+                  </button>
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {error && <p className="pnl-error">{error}</p>}
+    </div>
   );
 }

@@ -4,7 +4,7 @@ import { panelApi } from '../../api/panel';
 import { confirmar } from '../../utils/confirmar';
 import PanelFacturacion from './PanelFacturacion';
 import PanelUsuarios from './PanelUsuarios';
-import { fechaCorta, fechaCortaUtc, situacion, soles, textoDias, tonoUso, UNIDADES } from './formato';
+import { DIAS_RECORDATORIO, fechaCorta, fechaCortaUtc, situacion, soles, textoDias, tonoUso, UNIDADES } from './formato';
 
 /** Ficha de un negocio: su suscripción y su facturación electrónica. */
 export default function PanelNegocio({ negocio, onVolver, onActualizado }) {
@@ -323,6 +323,8 @@ function Suscripcion({ negocio, onCambio }) {
 
       <DireccionDelNegocio negocio={negocio} onCambio={onCambio} />
 
+      <WhatsappDelDueno negocio={negocio} onCambio={onCambio} />
+
       {aviso && <p className={`pnl-aviso pnl-aviso-${aviso.tipo} pnl-ancho`}>{aviso.texto}</p>}
     </div>
   );
@@ -555,6 +557,46 @@ function CargosExtra({ negocio, onCambio }) {
           </p>
         </>
       )}
+    </div>
+  );
+}
+
+/** Celular del dueño para el recordatorio de vencimiento por WhatsApp. */
+function WhatsappDelDueno({ negocio, onCambio }) {
+  const [numero, setNumero] = useState(negocio.whatsapp ? `+${negocio.whatsapp}` : '');
+  const [aviso, setAviso] = useState(null);
+  const [ocupado, setOcupado] = useState(false);
+  const telefono = negocio.facturacion?.telefono;
+
+  const guardar = async () => {
+    setOcupado(true);
+    setAviso(null);
+    try {
+      const r = await panelApi.cambiarWhatsapp(negocio.id, numero);
+      setNumero(r.whatsapp ? `+${r.whatsapp}` : '');
+      setAviso({ tipo: 'ok', texto: r.whatsapp ? 'WhatsApp guardado.' : 'Se borró: se usará el teléfono del negocio.' });
+      await onCambio();
+    } catch (e) {
+      setAviso({ tipo: 'error', texto: e.message });
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  return (
+    <div className="pnl-caja pnl-ancho">
+      <h2>WhatsApp del dueño</h2>
+      <p className="pnl-nota">
+        A este número le escribes desde "Recordar vencimiento" cuando le falten {DIAS_RECORDATORIO} días o menos.
+        {telefono ? ` Si lo dejas vacío se usa el teléfono del negocio (${telefono}).` : ' El negocio no tiene teléfono en su Configuración.'}
+      </p>
+      <div className="pnl-linea">
+        <input value={numero} onChange={(e) => setNumero(e.target.value)} placeholder="987 654 321" inputMode="tel" aria-label="WhatsApp del dueño" />
+        <button type="button" className="pnl-boton" disabled={ocupado || numero === (negocio.whatsapp ? `+${negocio.whatsapp}` : '')} onClick={guardar}>
+          Guardar
+        </button>
+      </div>
+      {aviso && <p className={`pnl-aviso pnl-aviso-${aviso.tipo}`}>{aviso.texto}</p>}
     </div>
   );
 }

@@ -73,6 +73,10 @@ export const panelApi = {
   // Comprobantes extra de ciclos cerrados y marcarlos pagados (o devolverlos a pendiente).
   cargos: (id) => pedir(`/panel/negocios/${id}/cargos`),
   marcarCargo: (cargoId, pagado) => pedir(`/panel/cargos/${cargoId}`, { metodo: 'PUT', cuerpo: { pagado } }),
+  // WhatsApp del dueño para el recordatorio de vencimiento ('' lo borra).
+  cambiarWhatsapp: (id, whatsapp) => pedir(`/panel/negocios/${id}/whatsapp`, { metodo: 'PUT', cuerpo: { whatsapp } }),
+  // Anota que ya se le mandó el recordatorio por su vencimiento actual.
+  marcarRecordatorio: (id) => pedir(`/panel/negocios/${id}/recordatorio`, { metodo: 'PUT' }),
   fijarVencimiento: (id, fecha) => pedir(`/panel/negocios/${id}/vencimiento`, { metodo: 'PUT', cuerpo: { fecha } }),
   cambiarDireccion: (id, direccion) => pedir(`/panel/negocios/${id}/direccion`, { metodo: 'PUT', cuerpo: { direccion } }),
 

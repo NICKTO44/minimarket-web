@@ -143,6 +143,9 @@ pub struct FacturacionResumen {
     pub ruc: Option<String>,
     pub ambiente: Option<String>,
     pub cert_vence: Option<String>,
+    /// Teléfono del negocio (Configuración → Negocio). Si en el panel no se
+    /// guardó un WhatsApp del dueño, el recordatorio usa este.
+    pub telefono: Option<String>,
     /// Si no se pudo leer la base del negocio.
     pub error: Option<String>,
 }
@@ -174,6 +177,11 @@ pub struct NegocioPanel {
     pub uso: Option<UsoPlan>,
     /// Comprobantes extra de ciclos cerrados aún sin pagar (S/). 0 si no debe nada.
     pub pendiente_extra: f64,
+    /// WhatsApp del dueño guardado en el panel ("51987654321"). None si no hay.
+    pub whatsapp: Option<String>,
+    /// Vencimiento por el que ya se le mandó el recordatorio desde el panel
+    /// (si es igual a `fecha_vencimiento`, ya se le escribió en este ciclo).
+    pub recordatorio_vencimiento: Option<String>,
 }
 
 fn acceso_de(tienda: &TiendaConexion) -> (String, Option<String>) {
@@ -215,11 +223,13 @@ async fn resumen_facturacion(state: &AppState, tienda: &TiendaConexion) -> Factu
         "SIN_CONFIGURAR"
     };
     let alta = texto(&conn, "SELECT sunat_ambiente, sunat_cert_vence FROM configuracion_tienda LIMIT 1").await.unwrap_or_default();
+    let telefono = texto(&conn, "SELECT telefono FROM configuracion_tienda LIMIT 1").await.unwrap_or_default();
     FacturacionResumen {
         modo: modo.to_string(),
         ruc: no_vacio(base.get(3)),
         ambiente: no_vacio(alta.first()),
         cert_vence: no_vacio(alta.get(1)),
+        telefono: no_vacio(telefono.first()),
         error: None,
     }
 }
@@ -276,6 +286,16 @@ pub async fn listar_negocios(State(state): State<Arc<AppState>>) -> Result<Json<
             }
         }
     }
+    // WhatsApp del dueño y último recordatorio (columnas que crea el servidor
+    // al arrancar; si faltaran, sin ellos).
+    let mut contactos: HashMap<i64, (Option<String>, Option<String>)> = HashMap::new();
+    if let Ok(mut filas) = central.query("SELECT id, whatsapp, recordatorio_vencimiento FROM tiendas", ()).await {
+        while let Ok(Some(f)) = filas.next().await {
+            if let Ok(id) = f.get::<i64>(0) {
+                contactos.insert(id, (f.get::<Option<String>>(1).ok().flatten(), f.get::<Option<String>>(2).ok().flatten()));
+            }
+        }
+    }
     let plan_de = |id: i64| planes.get(&id).cloned().unwrap_or_else(|| PLAN_BASICO.to_string());
     let mut usuarios: HashMap<i64, Vec<String>> = HashMap::new();
     let mut filas = central.query("SELECT tienda_id, usuario FROM usuarios_indice ORDER BY usuario", ()).await.map_err(interno)?;
@@ -299,6 +319,7 @@ pub async fn listar_negocios(State(state): State<Arc<AppState>>) -> Result<Json<
         .zip(resumenes)
         .map(|(t, (facturacion, uso))| {
             let (acceso, motivo) = acceso_de(t);
+            let (whatsapp, recordatorio_vencimiento) = contactos.remove(&t.id).unwrap_or_default();
             NegocioPanel {
                 id: t.id,
                 nombre: t.nombre_negocio.clone(),
@@ -316,6 +337,8 @@ pub async fn listar_negocios(State(state): State<Arc<AppState>>) -> Result<Json<
                 facturacion,
                 uso,
                 pendiente_extra: pendientes.get(&t.id).copied().unwrap_or(0.0),
+                whatsapp,
+                recordatorio_vencimiento,
             }
         })
         .collect();
@@ -465,6 +488,68 @@ pub async fn preparar_planes(conn: &libsql::Connection) -> Result<(), String> {
         Err(e) if e.to_string().contains("duplicate column") => Ok(()),
         Err(e) => Err(e.to_string()),
     }
+}
+
+/// Al arrancar: crea en la central las columnas del recordatorio de
+/// vencimiento (`whatsapp` del dueño y `recordatorio_vencimiento`, el
+/// vencimiento por el que ya se le escribió). Solo agrega: la versión anterior
+/// del backend las ignora.
+pub async fn preparar_contactos(conn: &libsql::Connection) -> Result<(), String> {
+    for sql in [
+        "ALTER TABLE tiendas ADD COLUMN whatsapp TEXT",
+        "ALTER TABLE tiendas ADD COLUMN recordatorio_vencimiento TEXT",
+    ] {
+        match conn.execute(sql, ()).await {
+            Ok(_) => {}
+            Err(e) if e.to_string().contains("duplicate column") => {}
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    Ok(())
+}
+
+/// "987 654 321", "+51 987654321" → "51987654321". Vacío → None (se borra).
+/// Un celular de 9 dígitos se toma como de Perú.
+pub fn normalizar_whatsapp(texto: &str) -> Result<Option<String>, String> {
+    let digitos: String = texto.chars().filter(|c| c.is_ascii_digit()).collect();
+    if digitos.is_empty() {
+        return Ok(None);
+    }
+    let numero = if digitos.len() == 9 && digitos.starts_with('9') { format!("51{}", digitos) } else { digitos };
+    if !(11..=15).contains(&numero.len()) {
+        return Err("Número no válido: escribe el celular de 9 dígitos (o con su código de país).".into());
+    }
+    Ok(Some(numero))
+}
+
+#[derive(Deserialize)]
+pub struct CambiarWhatsapp {
+    pub whatsapp: String,
+}
+
+/// PUT /panel/negocios/:id/whatsapp — WhatsApp del dueño para el recordatorio
+/// de vencimiento. Vacío lo borra (vuelve a usar el teléfono del negocio).
+pub async fn cambiar_whatsapp(State(state): State<Arc<AppState>>, Path(id): Path<i64>, Json(datos): Json<CambiarWhatsapp>) -> Result<Json<Value>, Fallo> {
+    let numero = normalizar_whatsapp(&datos.whatsapp).map_err(malo)?;
+    datos_suscripcion(&state, id).await?;
+    let conn = state.tiendas.conexion_central().map_err(interno)?;
+    conn.execute("UPDATE tiendas SET whatsapp = ?1 WHERE id = ?2", libsql::params![numero.clone(), id])
+        .await
+        .map_err(interno)?;
+    Ok(Json(serde_json::json!({ "whatsapp": numero })))
+}
+
+/// PUT /panel/negocios/:id/recordatorio — anota que ya se le escribió por su
+/// vencimiento actual, para que el panel lo muestre como "Enviado". Al
+/// renovar cambia la fecha y vuelve a salir como pendiente en el próximo ciclo.
+pub async fn marcar_recordatorio(State(state): State<Arc<AppState>>, Path(id): Path<i64>) -> Result<Json<Value>, Fallo> {
+    let (_, vencimiento, _) = datos_suscripcion(&state, id).await?;
+    let vencimiento = vencimiento.ok_or_else(|| malo("Este negocio no tiene vencimiento."))?;
+    let conn = state.tiendas.conexion_central().map_err(interno)?;
+    conn.execute("UPDATE tiendas SET recordatorio_vencimiento = ?1 WHERE id = ?2", libsql::params![vencimiento.clone(), id])
+        .await
+        .map_err(interno)?;
+    Ok(Json(serde_json::json!({ "recordatorio_vencimiento": vencimiento })))
 }
 
 #[derive(Deserialize)]
@@ -1089,5 +1174,18 @@ mod tests_establecimiento {
         assert!(validar_establecimiento(&e(true, "0000", "AV. X")).is_err());
         assert!(validar_establecimiento(&e(true, "01", "AV. X")).is_err());
         assert!(validar_establecimiento(&e(true, "0001", "  ")).is_err());
+    }
+}
+
+#[cfg(test)]
+mod tests_whatsapp {
+    use super::normalizar_whatsapp;
+
+    #[test]
+    fn normaliza_celulares() {
+        assert_eq!(normalizar_whatsapp("987 654 321").unwrap().as_deref(), Some("51987654321"));
+        assert_eq!(normalizar_whatsapp("+51 987-654-321").unwrap().as_deref(), Some("51987654321"));
+        assert_eq!(normalizar_whatsapp("  ").unwrap(), None);
+        assert!(normalizar_whatsapp("084 23").is_err());
     }
 }

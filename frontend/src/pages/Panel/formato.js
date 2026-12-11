@@ -79,3 +79,59 @@ export function tonoUso(uso) {
   if (uso.porcentaje >= 80) return 'ambar';
   return 'verde';
 }
+
+// ---------------------------------------------------------------------
+// Recordatorio de vencimiento por WhatsApp
+// ---------------------------------------------------------------------
+
+/** Días antes del vencimiento en que el negocio entra a "Recordar vencimiento". */
+export const DIAS_RECORDATORIO = 3;
+
+/** Número para WhatsApp: el guardado en el panel o, si no hay, el teléfono del negocio. */
+export function numeroWhatsapp(negocio) {
+  if (negocio.whatsapp) return negocio.whatsapp;
+  const d = String(negocio.facturacion?.telefono || '').replace(/\D/g, '');
+  if (d.length === 9 && d.startsWith('9')) return `51${d}`;
+  if (d.length >= 11 && d.length <= 15) return d;
+  return null;
+}
+
+/** true si ya se le escribió por su vencimiento actual. */
+export function recordatorioEnviado(negocio) {
+  return !!negocio.recordatorio_vencimiento && negocio.recordatorio_vencimiento === negocio.fecha_vencimiento;
+}
+
+const DIAS_SEMANA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const MESES_LARGOS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'setiembre', 'octubre', 'noviembre', 'diciembre'];
+
+function cuandoVence(negocio) {
+  const d = negocio.dias_restantes;
+  if (d === 0) return 'vence *hoy*';
+  if (d === 1) return 'vence *mañana*';
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(negocio.fecha_vencimiento || '');
+  if (!m) return `vence en ${d} días`;
+  const f = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return `vence el *${DIAS_SEMANA[f.getDay()]} ${f.getDate()} de ${MESES_LARGOS[f.getMonth()]}*`;
+}
+
+/** Texto del recordatorio, listo para enviarlo (en WhatsApp aún se puede editar). */
+export function mensajeRecordatorio(negocio) {
+  const uso = negocio.uso;
+  const plan = uso?.plan ? String(uso.plan).replace(/^Plan/i, 'plan') : 'plan';
+  const lineas = [`Hola, buen día 👋`, ``, `Le escribe Monspeet. El ${plan} de *${negocio.nombre}* ${cuandoVence(negocio)}.`];
+  if (uso) {
+    const extra = Number(uso.monto_extra || 0) + Number(negocio.pendiente_extra || 0);
+    lineas.push(``, `Mensualidad: ${soles(uso.precio)}${extra > 0 ? ` + ${soles(extra)} de comprobantes extra = *${soles(uso.precio + extra)}*` : ''}`);
+  }
+  lineas.push(
+    `Puede pagar por Yape al *927 391 918* y enviarme la captura por aquí para renovarlo.`,
+    ``,
+    `Así su sistema sigue funcionando sin pausas. ¡Gracias por confiar en Monspeet!`
+  );
+  return lineas.join('\n');
+}
+
+/** Enlace que abre WhatsApp con el mensaje ya escrito. */
+export function enlaceWhatsapp(numero, texto) {
+  return `https://wa.me/${numero}?text=${encodeURIComponent(texto)}`;
+}

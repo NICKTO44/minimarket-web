@@ -86,6 +86,10 @@ async fn main() {
     if let Err(e) = handlers::panel::preparar_planes(&conn_central).await {
         eprintln!("⚠️  No se pudo preparar el plan de los negocios: {}", e);
     }
+    // WhatsApp del dueño y recordatorio de vencimiento: crea las columnas si faltan.
+    if let Err(e) = handlers::panel::preparar_contactos(&conn_central).await {
+        eprintln!("⚠️  No se pudieron preparar los contactos de los negocios: {}", e);
+    }
     // Comprobantes extra de ciclos cerrados (pendientes de cobro): crea la tabla si falta.
     if let Err(e) = minimarket_backend::logica::cargos_extra::preparar(&conn_central).await {
         eprintln!("⚠️  No se pudo preparar la tabla de comprobantes extra: {}", e);
@@ -605,6 +609,8 @@ async fn main() {
         .route("/panel/negocios/:id/tipo", axum::routing::put(handlers::panel::cambiar_tipo))
         .route("/panel/negocios/:id/plan", axum::routing::put(handlers::panel::cambiar_plan))
         .route("/panel/negocios/:id/cargos", get(handlers::panel::cargos_negocio))
+        .route("/panel/negocios/:id/whatsapp", axum::routing::put(handlers::panel::cambiar_whatsapp))
+        .route("/panel/negocios/:id/recordatorio", axum::routing::put(handlers::panel::marcar_recordatorio))
         .route("/panel/cargos/:id", axum::routing::put(handlers::panel::marcar_cargo))
         .route("/panel/negocios/:id/facturacion", get(handlers::panel::detalle_facturacion))
         .route("/panel/negocios/:id/facturacion/datos", axum::routing::put(handlers::panel::guardar_datos))
