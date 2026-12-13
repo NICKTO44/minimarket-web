@@ -106,6 +106,7 @@ import {
   MODULO_COMPRA_PESO,
   MODULO_COMPRA_EXCEL,
   MODULO_SIN_VUELTO,
+  MODULO_VENTA_GRATUITA,
   MODULO_DESCUENTO_VENTA,
   MODULO_AJUSTES_KARDEX,
   MODULO_MAYOR_ELEGIBLE,
@@ -852,6 +853,7 @@ function App() {
               fueraInventario={negocio.modulos.includes(MODULO_VENTA_FUERA_INVENTARIO)}
               sinConexion={negocio.modulos.includes(MODULO_VENTA_SIN_CONEXION)}
               sinVuelto={negocio.modulos.includes(MODULO_SIN_VUELTO)}
+              ventaGratuita={negocio.modulos.includes(MODULO_VENTA_GRATUITA)}
               descuentos={negocio.modulos.includes(MODULO_DESCUENTO_VENTA)}
               mayorElegible={negocio.modulos.includes(MODULO_MAYOR_ELEGIBLE)}
               cargosRapidos={negocio.modulos.includes(MODULO_CARGOS_RAPIDOS)}

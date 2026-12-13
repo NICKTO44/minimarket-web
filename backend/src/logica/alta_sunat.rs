@@ -265,6 +265,7 @@ pub async fn probar(conn: &libsql::Connection) -> Vec<Chequeo> {
         credito: None,
         moneda: None,
         tipo_cambio: None,
+        gratuita: None,
     };
     let documento = sunat_directo::armar_documento(&datos, &emisor, "B999", 1, &tiempo::hoy_lima(), "12:00:00", "");
     let respuesta = match reqwest::Client::builder().timeout(std::time::Duration::from_secs(30)).build() {

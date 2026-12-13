@@ -59,6 +59,10 @@ pub struct DatosParaEmitir {
     /// Con moneda: el tipo de cambio oficial (para pasar a US$ la detracción,
     /// que se deposita en soles).
     pub tipo_cambio: Option<f64>,
+    /// Módulo VENTA_GRATUITA: código del catálogo 07 ("13", "16"...). Las
+    /// líneas traen como precio el valor referencial con IGV y los totales
+    /// de arriba van en 0. None = comprobante de siempre.
+    pub gratuita: Option<String>,
 }
 
 impl DatosParaEmitir {

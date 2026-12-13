@@ -23,6 +23,15 @@ pub async fn tasa_negocio(conn: &libsql::Connection) -> f64 {
     tasa_valida(leida)
 }
 
+/// Módulo VENTA_GRATUITA: código del catálogo 07 con que se registró la
+/// venta ("13", "16"...). None en una venta de siempre, o si la base aún no
+/// tiene la migración 0078.
+pub async fn gratuita_de_venta(conn: &libsql::Connection, venta_id: i64) -> Option<String> {
+    let mut filas = conn.query("SELECT gratuita FROM ventas WHERE id = ?1", libsql::params![venta_id]).await.ok()?;
+    let fila = filas.next().await.ok()??;
+    fila.get::<String>(0).ok().filter(|c| !c.trim().is_empty())
+}
+
 /// Una línea de una venta, con lo necesario para el comprobante.
 #[derive(Debug, Clone)]
 pub struct LineaVenta {
@@ -43,22 +52,36 @@ pub struct LineaVenta {
 /// cae en la configuración actual: producto → categoría → gravado, y la tasa
 /// del negocio.
 pub async fn desglose_venta(conn: &libsql::Connection, venta_id: i64) -> Result<(Vec<LineaVenta>, Desglose), String> {
-    // Total cobrado y tasa congelada.
-    let (total, tasa_congelada): (f64, Option<f64>) = {
-        let con_tasa = conn
-            .query("SELECT CAST(total AS REAL), CAST(igv_tasa AS REAL) FROM ventas WHERE id = ?1", libsql::params![venta_id])
-            .await;
-        let (mut filas, hay_tasa) = match con_tasa {
-            Ok(filas) => (filas, true),
-            Err(_) => (
-                conn.query("SELECT CAST(total AS REAL) FROM ventas WHERE id = ?1", libsql::params![venta_id])
-                    .await
-                    .map_err(|e| e.to_string())?,
-                false,
-            ),
-        };
+    // Total cobrado, tasa congelada y, de paso, si es una venta gratuita
+    // (migración 0078). Una base sin esas columnas se lee como antes.
+    let (total, tasa_congelada, gratuita): (f64, Option<f64>, bool) = {
+        let mut filas = None;
+        let mut columnas = 0;
+        for (n, sql) in [
+            (3, "SELECT CAST(total AS REAL), CAST(igv_tasa AS REAL), gratuita FROM ventas WHERE id = ?1"),
+            (2, "SELECT CAST(total AS REAL), CAST(igv_tasa AS REAL) FROM ventas WHERE id = ?1"),
+            (1, "SELECT CAST(total AS REAL) FROM ventas WHERE id = ?1"),
+        ] {
+            match conn.query(sql, libsql::params![venta_id]).await {
+                Ok(f) => {
+                    filas = Some(f);
+                    columnas = n;
+                    break;
+                }
+                Err(e) if n == 1 => return Err(e.to_string()),
+                Err(_) => {}
+            }
+        }
+        let mut filas = filas.ok_or_else(|| "Venta no encontrada".to_string())?;
         match filas.next().await.map_err(|e| e.to_string())? {
-            Some(f) => (f.get::<f64>(0).unwrap_or(0.0), if hay_tasa { f.get::<f64>(1).ok() } else { None }),
+            Some(f) => (
+                f.get::<f64>(0).unwrap_or(0.0),
+                if columnas >= 2 { f.get::<f64>(1).ok() } else { None },
+                // Venta gratuita: lo cobrado es 0, pero el comprobante declara
+                // el valor referencial de cada línea (su precio normal,
+                // guardado en precio_unitario).
+                columnas >= 3 && f.get::<String>(2).ok().is_some_and(|c| !c.trim().is_empty()),
+            ),
             None => return Err("Venta no encontrada".to_string()),
         }
     };
@@ -96,7 +119,7 @@ pub async fn desglose_venta(conn: &libsql::Connection, venta_id: i64) -> Result<
             cantidad,
             // Sin descuento se manda el precio de lista tal cual (evita
             // decimales de más al dividir); con descuento, el realmente cobrado.
-            precio_unitario: if cantidad <= 0.0 || (total_linea - cantidad * precio_lista).abs() < 0.0051 {
+            precio_unitario: if gratuita || cantidad <= 0.0 || (total_linea - cantidad * precio_lista).abs() < 0.0051 {
                 precio_lista
             } else {
                 total_linea / cantidad
@@ -165,6 +188,12 @@ pub struct DesgloseRespuesta {
     pub tipo_cambio: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lineas_moneda: Option<Vec<crate::models::facturacion::LineaMoneda>>,
+    /// Módulo VENTA_GRATUITA: código del catálogo 07 y valor referencial sin
+    /// IGV (operaciones gratuitas). Los demás montos van en 0.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gratuita: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub op_gratuitas: Option<f64>,
 }
 
 /// Detracción guardada en el comprobante de una venta. None si no tuvo, o
@@ -192,6 +221,12 @@ pub async fn obtener_desglose(
     let (lineas, d) = desglose_venta(&conn, venta_id).await.map_err(|e| {
         if e == "Venta no encontrada" { (StatusCode::NOT_FOUND, e) } else { (StatusCode::INTERNAL_SERVER_ERROR, e) }
     })?;
+    // Venta gratuita: el valor referencial sin IGV, igual que en el XML.
+    let gratuita = gratuita_de_venta(&conn, venta_id).await;
+    let op_gratuitas = gratuita.as_ref().map(|_| {
+        let l: Vec<_> = lineas.iter().map(|x| crate::logica::gratuita::linea(x.cantidad, x.precio_unitario, d.tasa)).collect();
+        crate::logica::gratuita::totales(&l).0
+    });
     // Módulo DOLARES: una venta en dólares se reimprime en US$, igual que su comprobante.
     let moneda = crate::handlers::dolares::moneda_de_venta(&conn, venta_id).await;
     let (lineas_moneda, d) = match &moneda {
@@ -209,6 +244,8 @@ pub async fn obtener_desglose(
     };
     let detraccion = detraccion_de_venta(&conn, venta_id).await;
     Ok(Json(DesgloseRespuesta {
+        gratuita,
+        op_gratuitas,
         moneda: moneda.as_ref().map(|m| m.moneda.clone()),
         tipo_cambio: moneda.as_ref().map(|m| m.tipo_cambio),
         lineas_moneda,

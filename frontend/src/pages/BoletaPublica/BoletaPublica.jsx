@@ -3,7 +3,7 @@ import QRCode from 'qrcode';
 import { api } from '../../api/api';
 import { montoEnLetras } from '../../utils/numeroALetras';
 import { construirCadenaQrSunat } from '../../utils/qrSunat';
-import { desgloseDeComprobante, etiquetaTasa } from '../../utils/igv';
+import { desgloseDeComprobante, etiquetaTasa, LEYENDA_GRATUITA } from '../../utils/igv';
 import { claveDeLaDireccion } from '../../utils/enlacePublico';
 import './BoletaPublica.css';
 
@@ -168,6 +168,12 @@ export default function BoletaPublica({ identificador, comprobanteId }) {
             <span>{sim}{desglose.inafectas.toFixed(2)}</span>
           </div>
         )}
+        {desglose.gratuitas > 0 && (
+          <div className="bp-fila">
+            <span>Op. Gratuita</span>
+            <span>{sim}{desglose.gratuitas.toFixed(2)}</span>
+          </div>
+        )}
         <div className="bp-fila">
           <span>IGV ({etiquetaTasa(desglose.tasa)}%)</span>
           <span>{sim}{datos.igv.toFixed(2)}</span>
@@ -181,6 +187,7 @@ export default function BoletaPublica({ identificador, comprobanteId }) {
         </div>
 
         <div className="bp-importe-letras">SON: {montoEnLetras(datos.total, usd ? 'USD' : 'PEN')}</div>
+        {datos.gratuita && <div className="bp-importe-letras">{LEYENDA_GRATUITA}</div>}
 
         <div className="bp-linea-doble"></div>
 

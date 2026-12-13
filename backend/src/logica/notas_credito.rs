@@ -278,6 +278,7 @@ mod pruebas {
             credito: None,
             moneda: None,
             tipo_cambio: None,
+            gratuita: None,
         };
         let emisor = Emisor { ruc: "20161515648".into(), razon_social: "EMPRESA".into(), direccion: "AV 1".into(), ubigeo: "080101".into(), ..Default::default() };
         armar_documento(&datos, &emisor, "BM01", 15, "2026-10-08", "10:00:00", "53100000")

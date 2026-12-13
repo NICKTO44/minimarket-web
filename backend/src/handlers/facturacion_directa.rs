@@ -334,5 +334,11 @@ pub async fn emitir(
                 })
                 .collect()
         }),
+        // Transferencia gratuita: lo mismo que va en el XML.
+        op_gratuitas: datos.gratuita.as_ref().map(|_| {
+            let l: Vec<_> = datos.items.iter().map(|it| crate::logica::gratuita::linea(it.cantidad, it.precio_unitario, datos.tasa)).collect();
+            crate::logica::gratuita::totales(&l).0
+        }),
+        gratuita: datos.gratuita.clone(),
     }))
 }

@@ -65,6 +65,17 @@ pub async fn emitir_comprobante(
         ));
     }
 
+    // Módulo VENTA_GRATUITA: transferencia gratuita (las líneas traen el
+    // valor referencial). Solo con emisión directa y con productos gravados:
+    // el código que eligió el negocio (13, 16...) es de retiro gravado.
+    let gratuita = crate::handlers::igv::gratuita_de_venta(&conn, payload.venta_id).await;
+    if gratuita.is_some() && lineas.iter().any(|l| l.afectacion != crate::logica::igv::Afectacion::Gravado) {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "La venta gratuita solo lleva productos gravados (con IGV). Anula la venta y vuelve a registrarla sin los exonerados o inafectos.".into(),
+        ));
+    }
+
     let items: Vec<ItemFactura> = lineas
         .into_iter()
         .map(|l| ItemFactura {
@@ -184,6 +195,9 @@ pub async fn emitir_comprobante(
         .unwrap_or_else(|| CODIGO_PRODUCTO_SUNAT_RESPALDO.to_string());
 
     let directo = proveedor.as_deref().map(str::trim) == Some("SUNAT_DIRECTO");
+    if gratuita.is_some() && !directo {
+        return Err((StatusCode::BAD_REQUEST, "La venta gratuita solo se emite con la emisión directa a SUNAT.".into()));
+    }
     if moneda_venta.is_some() && !directo {
         return Err((
             StatusCode::BAD_REQUEST,
@@ -256,6 +270,7 @@ pub async fn emitir_comprobante(
         },
         moneda: moneda_venta.as_ref().map(|m| m.moneda.clone()),
         tipo_cambio: moneda_venta.as_ref().map(|m| m.tipo_cambio),
+        gratuita,
     };
 
     if directo {
@@ -370,6 +385,8 @@ pub async fn emitir_comprobante(
         moneda: None,
         tipo_cambio: None,
         lineas_moneda: None,
+        gratuita: None,
+        op_gratuitas: None,
     }))
 }
 /// Para emitir: (venta vigente, líneas con algo sin devolver, comprobante ya

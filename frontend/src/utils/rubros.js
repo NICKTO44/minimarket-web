@@ -101,6 +101,8 @@ export const MODULO_AVISOS_PAGO = 'AVISOS_PAGO';
 // Dólares: compras, ventas, comprobantes y caja en US$ (el sistema sigue en soles).
 export const MODULO_DOLARES = 'DOLARES';
 export const MODULO_ALTO_CONTRASTE = 'ALTO_CONTRASTE';
+// Venta gratuita: transferencia gratuita a SUNAT (obsequios, entregas a trabajadores).
+export const MODULO_VENTA_GRATUITA = 'VENTA_GRATUITA';
 // Módulos que se usan solo desde el plan Comercial (Comercial y Pro), igual
 // que MODULOS_DESDE_COMERCIAL en logica/plan.rs (el servidor es el que manda).
 export const MODULOS_DESDE_COMERCIAL = [MODULO_AVISOS_PAGO];
@@ -136,7 +138,7 @@ export function alternarConDependencias(modulos, valor) {
   return necesita && !nuevos.includes(necesita) ? [...nuevos, necesita] : nuevos;
 }
 // Módulos que no dependen del rubro: al cambiar de rubro se conservan.
-export const MODULOS_SIN_RUBRO = [MODULO_GANANCIAS, MODULO_PRECIO_VENTA, MODULO_VENTA_SIN_CONEXION, MODULO_COMPROBANTE_CLASICO, MODULO_LOGO_TICKET, MODULO_IMPRESION_DIRECTA, MODULO_CATALOGO, MODULO_VARIAS_CAJAS, MODULO_INGRESO_RAPIDO, MODULO_COMPRA_PESO, MODULO_COMPRA_EXCEL, MODULO_SIN_VUELTO, MODULO_CREDITOS_POR_CLIENTE, MODULO_DESCUENTO_VENTA, MODULO_CODIGOS_BARRAS, MODULO_AJUSTES_KARDEX, MODULO_MAYOR_ELEGIBLE, MODULO_CARGOS_RAPIDOS, MODULO_AVISOS_PAGO, MODULO_DOLARES, MODULO_ALTO_CONTRASTE];
+export const MODULOS_SIN_RUBRO = [MODULO_GANANCIAS, MODULO_PRECIO_VENTA, MODULO_VENTA_SIN_CONEXION, MODULO_COMPROBANTE_CLASICO, MODULO_LOGO_TICKET, MODULO_IMPRESION_DIRECTA, MODULO_CATALOGO, MODULO_VARIAS_CAJAS, MODULO_INGRESO_RAPIDO, MODULO_COMPRA_PESO, MODULO_COMPRA_EXCEL, MODULO_SIN_VUELTO, MODULO_CREDITOS_POR_CLIENTE, MODULO_DESCUENTO_VENTA, MODULO_CODIGOS_BARRAS, MODULO_AJUSTES_KARDEX, MODULO_MAYOR_ELEGIBLE, MODULO_CARGOS_RAPIDOS, MODULO_AVISOS_PAGO, MODULO_DOLARES, MODULO_ALTO_CONTRASTE, MODULO_VENTA_GRATUITA];
 
 // Módulos que ya existen (los nuevos se agregan aquí cuando estén listos).
 export const MODULOS = [
@@ -420,6 +422,12 @@ export const MODULOS = [
     label: 'Dólares (compras y ventas en US$)',
     descripcion:
       'Para negocios que compran o venden en dólares. Compras: eliges "Dólares", pones la fecha de la factura y el sistema trae solo el tipo de cambio oficial de esa fecha; el costo queda en soles. Ventas: en el POS eliges "Dólares" y la boleta o factura sale en US$ a SUNAT (ticket, A4 y A5 con "SON … DÓLARES AMERICANOS"); los productos pueden tener un precio fijo en US$. Con "Caja en dólares", el cliente puede pagar en efectivo en US$ (vuelto en dólares o soles) y esos dólares se cuadran aparte al cerrar la caja. Tu caja, ganancias y reportes siguen en soles. Las opciones se eligen en Configuración → Dólares.',
+  },
+  {
+    valor: MODULO_VENTA_GRATUITA,
+    label: 'Venta gratuita (obsequios y entregas a trabajadores)',
+    descripcion:
+      'Para regalar mercadería y que quede bien ante SUNAT: en el punto de venta eliges "Gratuita · no paga" y el motivo (obsequio a clientes, código 13, o entrega a trabajadores, código 16). El producto sale del stock, el cliente paga S/ 0 y la boleta o factura va a SUNAT como transferencia gratuita, con el valor normal de cada producto y la leyenda "Transferencia gratuita". No entra dinero a la caja. Solo con emisión directa a SUNAT y productos gravados. El motivo lo confirma tu contador.',
   },
   {
     valor: MODULO_ALTO_CONTRASTE,

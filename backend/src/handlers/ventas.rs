@@ -359,6 +359,20 @@ pub async fn procesar_venta(
     // usuario_id que manda el navegador.
     let usuario_id = claims.sub;
 
+    // Módulo VENTA_GRATUITA: el cliente no paga nada. Se guarda como
+    // efectivo de S/ 0 (la caja no cuenta dinero) y se ignora cualquier
+    // pago que haya mandado el navegador. Lo demás se revisa más abajo.
+    let pide_gratuita = payload.gratuita.as_deref().map(str::trim).filter(|c| !c.is_empty()).map(str::to_string);
+    if pide_gratuita.is_some() {
+        payload.metodo_pago = "EFECTIVO".to_string();
+        payload.monto_recibido = None;
+        payload.cambio = None;
+        payload.pago_efectivo = None;
+        payload.pago_otro = None;
+        payload.pago_otro_metodo = None;
+        payload.pago_efectivo_metodo = None;
+    }
+
     // Yape y Plin llegan por separado ("YAPE" / "PLIN"), solos o como la
     // parte digital de un pago mixto. Se guardan como siempre ('YAPE_PLIN')
     // y la billetera queda aparte (migración 0019); todo lo que sigue ve
@@ -461,6 +475,71 @@ pub async fn procesar_venta(
         return Err((StatusCode::BAD_REQUEST, "Abre tu caja antes de vender: con varias cajas, cada uno vende en la suya.".into()));
     }
 
+    // 1-0. Módulo VENTA_GRATUITA: transferencia gratuita (obsequio, entrega a
+    // trabajadores). Una venta normal o el cobro de una mesa (o para llevar);
+    // sin crédito, delivery, cotización, cambio, orden, encargo, dólares,
+    // descuentos ni cosas de afuera.
+    let gratuita: Option<&'static str> = match &pide_gratuita {
+        None => None,
+        Some(codigo) => {
+            let encendido = modulos
+                .as_deref()
+                .is_some_and(|m| m.split(',').any(|x| x.trim() == crate::handlers::rubros::MODULO_VENTA_GRATUITA));
+            if !encendido {
+                return Err((
+                    StatusCode::FORBIDDEN,
+                    "Este negocio no tiene encendido el módulo \"Venta gratuita\". Actívalo en Configuración → Datos del negocio.".into(),
+                ));
+            }
+            let codigo = crate::logica::gratuita::motivo_valido(codigo)
+                .ok_or((StatusCode::BAD_REQUEST, "Motivo de la venta gratuita no válido.".to_string()))?;
+            let combinada = payload.credito.is_some()
+                || payload.cotizacion_id.is_some()
+                || payload.cambio_prenda.is_some()
+                || payload.orden_servicio_id.is_some()
+                || payload.encargo_id.is_some()
+                || payload.pago_dolares.is_some()
+                || payload.sin_conexion.is_some()
+                || payload.fuera_inventario.as_ref().is_some_and(|f| !f.is_empty())
+                || payload.moneda.as_deref().map(str::trim).is_some_and(|m| !m.is_empty() && !m.eq_ignore_ascii_case("PEN"));
+            if combinada {
+                return Err((
+                    StatusCode::BAD_REQUEST,
+                    "La venta gratuita va sola: sin crédito, cotización, cambio, orden, encargo, dólares ni productos de afuera.".into(),
+                ));
+            }
+            // Un delivery se cobra en la puerta o por adelantado: no es un obsequio.
+            if let Some(pedido_id) = payload.pedido_id {
+                let es_delivery = match conn.query("SELECT 1 FROM pedido_delivery WHERE pedido_id = ?1", libsql::params![pedido_id]).await {
+                    Ok(mut f) => f.next().await.ok().flatten().is_some(),
+                    Err(_) => false,
+                };
+                if es_delivery {
+                    return Err((StatusCode::BAD_REQUEST, "Un pedido delivery no se registra como venta gratuita.".into()));
+                }
+            }
+            if payload.productos.iter().any(|p| p.descuento_monto.is_some_and(|d| d > 0.0)) {
+                return Err((StatusCode::BAD_REQUEST, "La venta gratuita va sin descuentos: se declara el precio normal de cada producto.".into()));
+            }
+            // Su comprobante solo sale con la emisión directa: se revisa antes
+            // de registrar nada, para no dejar una venta gratuita sin comprobante.
+            let directo = match conn.query("SELECT facturacion_proveedor FROM configuracion_tienda LIMIT 1", ()).await {
+                Ok(mut filas) => match filas.next().await {
+                    Ok(Some(f)) => f.get::<String>(0).ok().is_some_and(|p| p.trim() == "SUNAT_DIRECTO"),
+                    _ => false,
+                },
+                Err(_) => false,
+            };
+            if !directo {
+                return Err((
+                    StatusCode::BAD_REQUEST,
+                    "La venta gratuita solo se puede con la emisión directa a SUNAT. Este negocio todavía no la tiene activada.".into(),
+                ));
+            }
+            Some(codigo)
+        }
+    };
+
     // 1a-0. Módulo VENTA_FUERA_INVENTARIO: lo que se vende de afuera. Una
     // venta de siempre no trae nada y aquí no pasa nada.
     let fuera = crate::handlers::fuera_inventario::preparar(modulos.as_deref(), payload.fuera_inventario.as_deref())
@@ -488,6 +567,14 @@ pub async fn procesar_venta(
     }
     .map_err(|e| (StatusCode::BAD_REQUEST, e))?;
     payload.total = total_servidor;
+    // Venta gratuita: los precios ya se revisaron (son el valor referencial),
+    // pero el cliente no paga nada: la venta, la caja y los reportes van en 0.
+    let (subtotal, descuento_total) = if gratuita.is_some() {
+        payload.total = 0.0;
+        (0.0, 0.0)
+    } else {
+        (subtotal, descuento_total)
+    };
     if fuera.is_some() && payload.credito.is_some() && payload.total <= 0.0 {
         return Err((
             StatusCode::BAD_REQUEST,
@@ -654,6 +741,30 @@ pub async fn procesar_venta(
     }
     let mut ids: Vec<i64> = pedido_por_producto.keys().copied().collect();
     ids.sort_unstable();
+
+    // Venta gratuita: los motivos (13, 16...) son de retiro GRAVADO; un
+    // producto exonerado o inafecto no puede ir en ella.
+    if gratuita.is_some() {
+        let lista = ids.iter().map(|id| id.to_string()).collect::<Vec<_>>().join(",");
+        let mut filas = conn
+            .query(
+                &format!(
+                    "SELECT p.nombre FROM productos p LEFT JOIN categorias c ON c.id = p.categoria_id
+                     WHERE p.id IN ({}) AND COALESCE(p.afectacion_igv, c.afectacion_igv, 'GRAVADO') <> 'GRAVADO' LIMIT 1",
+                    lista
+                ),
+                (),
+            )
+            .await
+            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+        if let Some(f) = filas.next().await.map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))? {
+            let nombre: String = f.get(0).unwrap_or_default();
+            return Err((
+                StatusCode::BAD_REQUEST,
+                format!("{} no paga IGV (exonerado o inafecto): la venta gratuita solo lleva productos gravados.", nombre),
+            ));
+        }
+    }
 
     // 2a. Control de recetas (módulo RECETAS, farmacia): los medicamentos que
     // piden receta no se cobran sin ella. Se revisa antes de tocar nada; un
@@ -997,6 +1108,16 @@ pub async fn procesar_venta(
                 datos
             };
 
+            // 5b. Venta gratuita: queda marcada con su motivo (migración 0078).
+            //     Si no se puede marcar, no se vende: sería una venta normal
+            //     de S/ 0. En la caja cuenta como una transacción de S/ 0
+            //     (así anularla después descuenta lo mismo que sumó).
+            if let Some(codigo) = gratuita {
+                conn.execute("UPDATE ventas SET gratuita = ?1 WHERE id = ?2", libsql::params![codigo, venta_id])
+                    .await
+                    .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("No se pudo registrar la venta gratuita: {}", e)))?;
+            }
+
             // 6. Descontar stock e insertar los detalles.
             // Con lo vendido de cada producto ya sumado: los que tienen
             // vencimiento, por lotes (FEFO); el resto, todos en UNA sentencia.
@@ -1045,6 +1166,9 @@ pub async fn procesar_venta(
                     let sub = redondear_2(p.precio * p.cantidad);
                     let desc = p.descuento_monto.unwrap_or(0.0).max(0.0).min(sub);
                     let total_linea = sub - desc;
+                    // Venta gratuita: el precio unitario queda como valor
+                    // referencial (con IGV) y lo cobrado en 0.
+                    let (sub, desc, total_linea) = if gratuita.is_some() { (0.0, 0.0, 0.0) } else { (sub, desc, total_linea) };
 
                     // Nombre y unidad congelados al momento de la venta (migración 0005):
                     // si después se renombra el producto, esta venta sigue mostrando

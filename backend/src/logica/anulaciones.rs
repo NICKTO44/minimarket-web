@@ -88,7 +88,7 @@ pub fn armar_resumen_anulacion(original: &Value, identificador: &str, hoy: &str,
         .and_then(|d| d.iter().find(|l| l["tipAfeIgv"].as_str().unwrap_or("").starts_with('1')))
         .map(|l| num(&l["porcentajeIgv"]))
         .unwrap_or(18.0);
-    json!({
+    let mut resumen = json!({
         "correlativo": correlativo_de(identificador),
         "fecGeneracion": format!("{}T00:00:00-05:00", fecha_documento(original)),
         "fecResumen": format!("{}T{}-05:00", hoy, hora),
@@ -108,7 +108,12 @@ pub fn armar_resumen_anulacion(original: &Value, identificador: &str, hoy: &str,
             "mtoIGV": num(&original["mtoIGV"]),
             "porcentajeIgv": porcentaje,
         }],
-    })
+    });
+    // Transferencia gratuita (módulo VENTA_GRATUITA): su valor referencial.
+    if original["mtoOperGratuitas"].as_f64().is_some_and(|v| v > 0.0) {
+        resumen["details"][0]["mtoOperGratuitas"] = json!(num(&original["mtoOperGratuitas"]));
+    }
+    resumen
 }
 
 #[cfg(test)]

@@ -40,6 +40,12 @@ pub struct ComprobantePublicoResponse {
     pub moneda: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tipo_cambio: Option<f64>,
+    /// Módulo VENTA_GRATUITA: código del catálogo 07 y valor referencial sin
+    /// IGV. Los precios de los ítems son el valor referencial.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gratuita: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub op_gratuitas: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -184,6 +190,16 @@ pub async fn ver_comprobante_publico(
 
     let sucursal = crate::handlers::facturacion_directa::sucursal_del_negocio(&conn).await.map(|(_, d)| d);
 
+    // Venta gratuita: el valor referencial sin IGV, igual que en el XML.
+    let gratuita = crate::handlers::igv::gratuita_de_venta(&conn, venta_id).await;
+    let op_gratuitas = match (&gratuita, &lineas_venta) {
+        (Some(_), Some(lineas)) => {
+            let l: Vec<_> = lineas.iter().map(|x| crate::logica::gratuita::linea(x.cantidad, x.precio_unitario, desglose.tasa)).collect();
+            Some(crate::logica::gratuita::totales(&l).0)
+        }
+        _ => None,
+    };
+
     // Módulo DOLARES: un comprobante en US$ se ve con sus montos en dólares.
     let mut desglose = desglose;
     let moneda = crate::handlers::dolares::moneda_de_venta(&conn, venta_id).await;
@@ -223,5 +239,7 @@ pub async fn ver_comprobante_publico(
         items,
         moneda: moneda.as_ref().map(|m| m.moneda.clone()),
         tipo_cambio: moneda.as_ref().map(|m| m.tipo_cambio),
+        gratuita,
+        op_gratuitas,
     }))
 }

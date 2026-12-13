@@ -31,6 +31,8 @@ const NOMBRES = {
   YAPE_PLIN: 'Yape/Plin',
   MIXTO: 'Mixto',
   CREDITO: 'Crédito',
+  // Módulo "Venta gratuita": el cliente no paga (transferencia gratuita).
+  GRATUITA: 'Gratuita (no paga)',
   // Pedido por encargo: lo que el cliente ya adelantó (handlers/encargos.rs).
   ADELANTO: 'Adelanto',
 };

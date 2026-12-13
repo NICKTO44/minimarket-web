@@ -7,7 +7,7 @@ import { nombreMetodo, pagoParaImprimir } from '../utils/metodoPago';
 import { comprobanteClasico, soloFecha } from '../utils/comprobanteClasico';
 import { logoEnTicket } from '../utils/logoTicket';
 import { sucursalActual } from '../utils/establecimiento';
-import { desgloseDeComprobante, etiquetaTasa } from '../utils/igv';
+import { desgloseDeComprobante, etiquetaTasa, LEYENDA_GRATUITA } from '../utils/igv';
 import { formatoCantidad, formatoPrecio, subtotalLinea } from '../utils/medidas';
 import { enDolares, itemsEnMoneda, simbolo } from '../utils/moneda';
 
@@ -279,6 +279,12 @@ export default function Recibo({
               <span>{sim}{desglose.inafectas.toFixed(2)}</span>
             </div>
           )}
+          {desglose.gratuitas > 0 && (
+            <div className="recibo-fila-meta">
+              <span>Op. Gratuita</span>
+              <span>{sim}{desglose.gratuitas.toFixed(2)}</span>
+            </div>
+          )}
           <div className="recibo-fila-meta">
             <span>IGV ({etiquetaTasa(desglose.tasa)}%)</span>
             <span>{sim}{igv.toFixed(2)}</span>
@@ -297,6 +303,8 @@ export default function Recibo({
       </div>
 
       {esComprobanteReal && <div className="recibo-importe-letras">SON: {montoEnLetras(total, usd ? 'USD' : 'PEN')}</div>}
+      {/* Venta gratuita: leyenda obligatoria (el precio de cada línea es el valor referencial). */}
+      {(comprobante?.gratuita || venta.gratuita) && <div className="recibo-importe-letras">{LEYENDA_GRATUITA}</div>}
       {usd && comprobante?.tipo_cambio > 0 && (
         <div className="recibo-fila-meta recibo-fila-meta-sutil">
           <span>T.C. {Number(comprobante.tipo_cambio).toFixed(3)}</span>

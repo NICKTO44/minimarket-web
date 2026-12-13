@@ -7,7 +7,7 @@
 // cualquier tamaño. Si cambia lo que muestra el ticket impreso, hay que
 // reflejarlo también aquí.
 import QRCode from 'qrcode';
-import { desgloseDeComprobante, etiquetaTasa } from './igv';
+import { desgloseDeComprobante, etiquetaTasa, LEYENDA_GRATUITA } from './igv';
 import { formatoCantidad, formatoPrecio, subtotalLinea } from './medidas';
 import { montoEnLetras } from './numeroALetras';
 import { enDolares, itemsEnMoneda } from './moneda';
@@ -326,6 +326,7 @@ export function pdfDeVenta({ venta, items: itemsVenta, comprobante, cliente, nom
     l.fila('Op. Gravada', monto(desglose.gravadas));
     if (desglose.exoneradas > 0) l.fila('Op. Exonerada', monto(desglose.exoneradas));
     if (desglose.inafectas > 0) l.fila('Op. Inafecta', monto(desglose.inafectas));
+    if (desglose.gratuitas > 0) l.fila('Op. Gratuita', monto(desglose.gratuitas));
     l.fila(`IGV (${etiquetaTasa(desglose.tasa)}%)`, monto(desglose.igv));
   }
 
@@ -334,6 +335,8 @@ export function pdfDeVenta({ venta, items: itemsVenta, comprobante, cliente, nom
   if (esComprobante) {
     l.espacio(2);
     l.parrafo(`SON: ${montoEnLetras(total, usd ? 'USD' : 'PEN')}`);
+    // Venta gratuita: leyenda obligatoria (igual que Recibo.jsx).
+    if (comprobante.gratuita) l.parrafo(LEYENDA_GRATUITA, { negrita: true });
     if (usd && comprobante.tipo_cambio > 0) l.fila(`T.C. ${Number(comprobante.tipo_cambio).toFixed(3)}`, `Equivale a ${soles(venta?.total > 0 ? Number(venta.total) : total * comprobante.tipo_cambio)}`);
   }
 

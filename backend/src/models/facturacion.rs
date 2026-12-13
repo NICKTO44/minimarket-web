@@ -66,6 +66,12 @@ pub struct ComprobanteResponse {
     /// venta (para imprimir el ticket, A4 y A5 con los montos en US$).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lineas_moneda: Option<Vec<LineaMoneda>>,
+    /// Módulo VENTA_GRATUITA: código del catálogo 07 y operaciones gratuitas
+    /// (valor referencial sin IGV). None en un comprobante de siempre.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gratuita: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub op_gratuitas: Option<f64>,
 }
 
 #[derive(Debug, Serialize, Clone)]

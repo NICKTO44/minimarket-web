@@ -42,6 +42,20 @@ export function desgloseDeComprobante(datos, total) {
     gravadas: datos.op_gravadas,
     exoneradas: datos.op_exoneradas || 0,
     inafectas: datos.op_inafectas || 0,
+    // Módulo "Venta gratuita": valor referencial sin IGV (el cliente no paga).
+    gratuitas: datos.op_gratuitas || 0,
     igv,
   };
 }
+
+// ---------------------------------------------------------------------
+// Módulo "Venta gratuita" (transferencia gratuita), igual que
+// logica/gratuita.rs: motivos del catálogo 07 de SUNAT y la leyenda.
+// ---------------------------------------------------------------------
+export const MOTIVOS_GRATUITA = [
+  { codigo: '13', label: 'Obsequio a clientes', detalle: 'Código 13 · Retiro' },
+  { codigo: '16', label: 'Entrega a trabajadores', detalle: 'Código 16 · Retiro por entrega a trabajadores' },
+];
+export const LEYENDA_GRATUITA = 'TRANSFERENCIA GRATUITA DE UN BIEN Y/O SERVICIO PRESTADO GRATUITAMENTE';
+export const nombreMotivoGratuita = (codigo) =>
+  MOTIVOS_GRATUITA.find((m) => m.codigo === String(codigo || ''))?.label || 'Transferencia gratuita';

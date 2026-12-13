@@ -94,11 +94,19 @@ async fn comprobante_original(conn: &libsql::Connection, comprobante_id: i64) ->
             }
         }
     }
-    let documento = f
+    let documento: Value = f
         .get::<String>(5)
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
         .ok_or_else(|| interno(format!("{}-{} no tiene su documento guardado.", serie, numero)))?;
+    // Transferencia gratuita (módulo VENTA_GRATUITA): no hay importe que
+    // acreditar. Si se emitió por error, se anula.
+    if documento["mtoOperGratuitas"].as_f64().is_some_and(|v| v > 0.0) {
+        return Err(malo(format!(
+            "{}-{} es una transferencia gratuita: no lleva nota de crédito. Si se emitió por error, anúlala.",
+            serie, numero
+        )));
+    }
     Ok(Original { venta_id: f.get(0).unwrap_or_default(), serie, numero, documento })
 }
 

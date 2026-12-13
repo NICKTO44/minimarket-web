@@ -16,6 +16,7 @@
 
 import QRCode from 'qrcode';
 import { montoEnLetras } from './numeroALetras';
+import { LEYENDA_GRATUITA } from './igv';
 import { construirCadenaQrSunat } from './qrSunat';
 import { formatoPrecio } from './medidas';
 import { comprobanteClasico } from './comprobanteClasico';
@@ -105,7 +106,8 @@ export function iniciales(nombre) {
  *   papel: 'A4' (por defecto) o 'A5' (media hoja horizontal, módulo "Venta en tabla"),
  *   columnasRepuesto: true para sacar el código interno y el precio sin IGV en
  *     columnas propias (módulo "Venta en tabla"; solo la impresión, no SUNAT),
- *   totales: { gravadas, exoneradas, inafectas, igv, tasa, total },
+ *   totales: { gravadas, exoneradas, inafectas, gratuitas?, igv, tasa, total },
+ *   gratuita: true en una transferencia gratuita (sale su leyenda),
  *   formaPago: 'Contado' | 'Crédito',
  *   cuotas: [{ fecha, monto }],
  *   detraccion: { porcentaje, monto, cuenta } | null,
@@ -140,6 +142,7 @@ export function htmlComprobanteA4(datos) {
     ['Op. gravada', totales.gravadas, true],
     ['Op. exonerada', totales.exoneradas, totales.exoneradas > 0],
     ['Op. inafecta', totales.inafectas, totales.inafectas > 0],
+    ['Op. gratuita', totales.gratuitas, totales.gratuitas > 0],
     [`IGV ${String(totales.tasa ?? 18).replace('.', ',')} %`, totales.igv, true],
   ]
     .filter(([, , ver]) => ver && !esNotaVenta)
@@ -383,6 +386,7 @@ export function htmlComprobanteA4(datos) {
   <section class="pie-items">
     <div>
       <div class="letras"><div class="etiqueta">Importe en letras</div><strong>${escapar(montoEnLetras(totales.total, datos.moneda))}</strong></div>
+      ${datos.gratuita ? `<div class="letras"><strong>${escapar(LEYENDA_GRATUITA)}</strong></div>` : ''}
       ${bloqueCuotas}
       ${bloqueDetraccion}
       ${datos.observacion ? `<div class="aparte"><h3>Observación</h3><p>${escapar(datos.observacion)}</p></div>` : ''}
@@ -532,7 +536,10 @@ export async function datosA4DeDocumento(doc, extra = {}) {
   const cli = doc.client || {};
   const sinDocumento = !cli.numDoc || cli.numDoc === '-';
   const detalles = doc.details || [];
-  const gravado = detalles.find((d) => d.tipAfeIgv === '10');
+  // Tasa: de la primera línea gravada (10; 11–16 en una transferencia gratuita).
+  const gravado = detalles.find((d) => /^1[0-7]$/.test(String(d.tipAfeIgv || '')));
+  // Transferencia gratuita: el precio de cada línea es su valor referencial.
+  const gratuita = Number(doc.mtoOperGratuitas) > 0;
 
   let qr = null;
   if (extra.hash) {
@@ -594,17 +601,20 @@ export async function datosA4DeDocumento(doc, extra = {}) {
       ...(extra.columnasRepuesto && tipo !== 'NOTA_CREDITO'
         ? { codigo: extra.codigos?.length === detalles.length ? extra.codigos[i] : '', valorUnitario: d.mtoValorUnitario }
         : {}),
-      precioUnitario: d.mtoPrecioUnitario,
+      precioUnitario:
+        gratuita && d.cantidad > 0 ? (Number(d.mtoValorVenta || 0) + Number(d.igv || 0)) / d.cantidad : d.mtoPrecioUnitario,
       importe: r2(Number(d.mtoValorVenta || 0) + Number(d.igv || 0)),
     })),
     totales: {
       gravadas: doc.mtoOperGravadas,
       exoneradas: doc.mtoOperExoneradas,
       inafectas: doc.mtoOperInafectas,
+      gratuitas: gratuita ? doc.mtoOperGratuitas : 0,
       igv: doc.mtoIGV,
       tasa: gravado?.porcentajeIgv ?? 18,
       total: doc.mtoImpVenta,
     },
+    gratuita,
     formaPago: doc.formaPago?.tipo === 'Credito' ? 'Crédito' : 'Contado',
     // Módulo "Dólares": la moneda del comprobante enviado a SUNAT.
     moneda: doc.tipoMoneda === 'USD' ? 'USD' : 'PEN',
@@ -735,10 +745,12 @@ export function htmlComprobanteTicket(datos) {
       ${fila('Op. gravada', totales.gravadas)}
       ${totales.exoneradas > 0 ? fila('Op. exonerada', totales.exoneradas) : ''}
       ${totales.inafectas > 0 ? fila('Op. inafecta', totales.inafectas) : ''}
+      ${totales.gratuitas > 0 ? fila('Op. gratuita', totales.gratuitas) : ''}
       ${fila(`IGV ${String(totales.tasa ?? 18).replace('.', ',')} %`, totales.igv)}
     </table>
     <div class="total"><span>TOTAL</span><span>${sim} ${soles(totales.total)}</span></div>
     <p class="pequeno" style="margin-top:1.5mm">Son: ${escapar(montoEnLetras(totales.total, datos.moneda))}</p>
+    ${datos.gratuita ? `<p class="pequeno"><strong>${escapar(LEYENDA_GRATUITA)}</strong></p>` : ''}
   </div>
   <div class="centro bloque">
     ${qr ? `<img class="qr" src="${escapar(qr)}" alt="Código QR de SUNAT">` : ''}

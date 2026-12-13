@@ -123,6 +123,27 @@ pub fn armar_documento(
         .iter()
         .enumerate()
         .map(|(idx, it)| {
+            // Transferencia gratuita: precio 0, valor referencial e IGV que
+            // asume el negocio (logica/gratuita.rs).
+            if let Some(codigo) = datos.gratuita.as_deref() {
+                let l = crate::logica::gratuita::linea(it.cantidad, it.precio_unitario, datos.tasa);
+                return json!({
+                    "unidad": unidad_sunat_directo(&it.unidad_medida),
+                    "cantidad": it.cantidad,
+                    "codProducto": format!("P{:03}", idx + 1),
+                    "codProdSunat": codigo_producto_sunat,
+                    "descripcion": it.descripcion,
+                    "mtoValorUnitario": 0.0,
+                    "mtoValorGratuito": round6(l.valor_unitario),
+                    "mtoValorVenta": l.valor_venta,
+                    "mtoBaseIgv": l.valor_venta,
+                    "porcentajeIgv": datos.tasa,
+                    "igv": l.igv,
+                    "tipAfeIgv": codigo,
+                    "totalImpuestos": l.igv,
+                    "mtoPrecioUnitario": 0.0,
+                });
+            }
             let gravado = it.afectacion == Afectacion::Gravado;
             let valor_unitario = valor_sin_igv(it.precio_unitario, it.afectacion, datos.tasa);
             let valor_venta = round2(it.cantidad * valor_unitario);
@@ -205,6 +226,36 @@ pub fn armar_documento(
 
     if es_factura {
         documento["formaPago"] = json!({ "moneda": moneda, "tipo": "Contado" });
+    }
+
+    // Transferencia gratuita: nada que pagar; el valor referencial y su IGV
+    // van como operaciones gratuitas, con la leyenda 1002.
+    if datos.gratuita.is_some() {
+        let lineas: Vec<crate::logica::gratuita::LineaGratuita> = datos
+            .items
+            .iter()
+            .map(|it| crate::logica::gratuita::linea(it.cantidad, it.precio_unitario, datos.tasa))
+            .collect();
+        let (op_gratuitas, igv_gratuitas) = crate::logica::gratuita::totales(&lineas);
+        for (campo, valor) in [
+            ("mtoOperGravadas", 0.0),
+            ("mtoOperExoneradas", 0.0),
+            ("mtoOperInafectas", 0.0),
+            ("mtoOperGratuitas", op_gratuitas),
+            ("mtoIGVGratuitas", igv_gratuitas),
+            ("mtoIGV", 0.0),
+            ("totalImpuestos", 0.0),
+            ("valorVenta", 0.0),
+            ("subTotal", 0.0),
+            ("mtoImpVenta", 0.0),
+        ] {
+            documento[campo] = json!(valor);
+        }
+        documento["legends"] = json!([
+            { "code": "1000", "value": monto_en_letras_moneda(0.0, &moneda) },
+            { "code": crate::logica::gratuita::CODIGO_LEYENDA, "value": crate::logica::gratuita::LEYENDA },
+        ]);
+        return documento;
     }
 
     // Operación sujeta a detracción (SPOT): tipo de operación 1001, leyenda
@@ -736,6 +787,7 @@ mod tests {
             credito: None,
             moneda: None,
             tipo_cambio: None,
+            gratuita: None,
         }
     }
 
@@ -759,6 +811,47 @@ mod tests {
             assert_eq!(codigo_establecimiento(malo), "0000", "{malo}");
         }
         assert_eq!(codigo_establecimiento(" 0002 "), "0002");
+    }
+
+    /// Boleta gratuita: 2 panetones de S/ 29.50 regalados (código 13).
+    fn boleta_gratuita(codigo: &str) -> DatosParaEmitir {
+        DatosParaEmitir {
+            subtotal: 0.0,
+            igv: 0.0,
+            total: 0.0,
+            items: vec![item("Panetón 900 g", 2.0, 29.50, Afectacion::Gravado)],
+            gratuita: Some(codigo.into()),
+            ..boleta()
+        }
+    }
+
+    #[test]
+    fn transferencia_gratuita() {
+        let doc = armar_documento(&boleta_gratuita("13"), &emisor(), "BM01", 9, "2026-12-14", "10:00:00", "");
+        let linea = &doc["details"][0];
+        assert_eq!(linea["tipAfeIgv"], "13");
+        assert_eq!(linea["mtoValorUnitario"], 0.0);
+        assert_eq!(linea["mtoPrecioUnitario"], 0.0);
+        assert_eq!(linea["mtoValorGratuito"], 25.0);
+        assert_eq!((linea["mtoValorVenta"].as_f64(), linea["mtoBaseIgv"].as_f64()), (Some(50.0), Some(50.0)));
+        assert_eq!((linea["igv"].as_f64(), linea["totalImpuestos"].as_f64()), (Some(9.0), Some(9.0)));
+        // Nada que pagar; lo regalado va como operaciones gratuitas.
+        for campo in ["mtoOperGravadas", "mtoIGV", "totalImpuestos", "valorVenta", "subTotal", "mtoImpVenta"] {
+            assert_eq!(doc[campo].as_f64(), Some(0.0), "{campo}");
+        }
+        assert_eq!(doc["mtoOperGratuitas"].as_f64(), Some(50.0));
+        assert_eq!(doc["mtoIGVGratuitas"].as_f64(), Some(9.0));
+        assert_eq!(doc["legends"][0]["value"], "CERO CON 00/100 SOLES");
+        assert_eq!(doc["legends"][1]["code"], "1002");
+        // Entrega a trabajadores, en factura.
+        let factura = DatosParaEmitir { tipo: "FACTURA".into(), cliente_documento: Some("20000000001".into()), ..boleta_gratuita("16") };
+        let doc = armar_documento(&factura, &emisor(), "FM01", 3, "2026-12-14", "10:00:00", "");
+        assert_eq!(doc["details"][0]["tipAfeIgv"], "16");
+        assert_eq!(doc["formaPago"]["tipo"], "Contado");
+        // Una boleta de siempre no lleva nada de esto.
+        let normal = armar_documento(&boleta(), &emisor(), "BM01", 7, "2026-10-08", "15:04:05", "");
+        assert!(normal.get("mtoOperGratuitas").is_none());
+        assert_eq!(normal["details"][0]["tipAfeIgv"], "10");
     }
 
     #[test]
@@ -1023,6 +1116,7 @@ mod beta {
             credito: None,
             moneda: None,
             tipo_cambio: None,
+            gratuita: None,
         }
     }
 
@@ -1063,6 +1157,17 @@ mod beta {
         detra.detraccion = Some(DetraccionFactura { codigo: "037".into(), porcentaje: 12.0, monto: 144.0, cuenta: "00-123-456789".into() });
         detra.credito = Some((detra.total, vence.clone()));
         casos.push(("factura con detracción al crédito", "FM01", detra));
+        // Transferencia gratuita (módulo VENTA_GRATUITA): obsequio (13) y
+        // entrega a trabajadores (16). Nada que pagar; total 0.
+        let gratis = |tipo: &str, codigo: &str| DatosParaEmitir {
+            subtotal: 0.0,
+            igv: 0.0,
+            total: 0.0,
+            gratuita: Some(codigo.into()),
+            ..venta(tipo, 18.0, vec![it("Panetón 900 g", 2.0, 29.50, "UNIDAD", Afectacion::Gravado)])
+        };
+        casos.push(("boleta gratuita (13, obsequio a clientes)", "BM01", gratis("BOLETA", "13")));
+        casos.push(("factura gratuita (16, entrega a trabajadores)", "FM01", gratis("FACTURA", "16")));
 
         let cliente = reqwest::Client::new();
         let mut fallas = 0;

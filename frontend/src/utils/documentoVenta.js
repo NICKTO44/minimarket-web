@@ -96,7 +96,10 @@ export const datosDelTicket = async (comp, { conCodigos = false } = {}) => {
     items: productos.map((p, i) => {
       // Descuento de la línea (un paquete): lo cobrado es `subtotal`. Sin
       // descuento la diferencia es 0 y el ticket sale como siempre.
-      const descuento = Math.round((p.cantidad * p.precio_unitario - (p.subtotal ?? p.cantidad * p.precio_unitario)) * 100) / 100;
+      // Venta gratuita: lo cobrado es 0 pero no es descuento (el precio es el valor referencial).
+      const descuento = igvVenta?.gratuita
+        ? 0
+        : Math.round((p.cantidad * p.precio_unitario - (p.subtotal ?? p.cantidad * p.precio_unitario)) * 100) / 100;
       const linea = lineas?.length === productos.length ? lineas[i] : null;
       const cobrado = p.cantidad > 0 ? (p.subtotal ?? p.cantidad * p.precio_unitario) / p.cantidad : p.precio_unitario;
       return {
@@ -126,6 +129,8 @@ export const datosDelTicket = async (comp, { conCodigos = false } = {}) => {
           op_gravadas: igvVenta?.op_gravadas,
           op_exoneradas: igvVenta?.op_exoneradas,
           op_inafectas: igvVenta?.op_inafectas,
+          // Módulo "Venta gratuita": motivo (13, 16...) y valor referencial sin IGV.
+          ...(igvVenta?.gratuita ? { gratuita: igvVenta.gratuita, op_gratuitas: igvVenta.op_gratuitas } : {}),
           detraccion_porcentaje: igvVenta?.detraccion_porcentaje,
           detraccion_monto: igvVenta?.detraccion_monto,
           detraccion_cuenta: igvVenta?.detraccion_cuenta,

@@ -54,6 +54,7 @@ import { solesDeFijo, totalEnDolares } from '../../utils/moneda';
 import { hoyLima as hoyEnLima } from '../../utils/formato';
 import { etiquetaRol } from '../../utils/menu';
 import { codigosDeVenta, precioSinIgv } from '../../utils/codigosVenta';
+import { MOTIVOS_GRATUITA, nombreMotivoGratuita } from '../../utils/igv';
 import { deEditorial, resumenLibro, textoLibro, useFichasLibro, valoresDe } from '../../utils/libros';
 import { coincidenTodas, palabrasDeBusqueda } from '../../utils/repuestos';
 import EquivalentesRepuesto from '../../components/EquivalentesRepuesto';
@@ -398,6 +399,9 @@ export default function POS({
   // Módulo "Cargos rápidos": vaso, bolsa, servicio... como botones al cobrar,
   // con los primeros gratis por venta o agregados solos en un horario.
   cargosRapidos = false,
+  // Módulo "Venta gratuita": obsequios a clientes o entregas a trabajadores
+  // (transferencia gratuita a SUNAT). Apagado, no se ve nada.
+  ventaGratuita = false,
   // Módulo "Dólares": la boleta o factura puede salir en US$.
   dolares = false,
   // Lubricentro: placa y kilometraje en la venta, paquetes y el cobro de
@@ -607,6 +611,8 @@ export default function POS({
   const [deudaCliente, setDeudaCliente] = useState(null);
   const [carritoAbierto, setCarritoAbierto] = useState(false);
   const [metodoPago, setMetodoPago] = useState('EFECTIVO');
+  // Venta gratuita: código del catálogo 07 (13 = obsequio, 16 = trabajadores).
+  const [motivoGratuita, setMotivoGratuita] = useState(MOTIVOS_GRATUITA[0].codigo);
   const [montoRecibido, setMontoRecibido] = useState('');
   // Pago MIXTO = dos medios. El cajero elige el primero y escribe cuánto
   // se pagó por él; el resto se calcula solo y va por el segundo medio:
@@ -1781,6 +1787,28 @@ export default function POS({
 
   const esMixto = metodoPago === 'MIXTO';
   const esCredito = metodoPago === 'CREDITO';
+  // Venta gratuita (módulo): una venta normal o el cobro de una mesa, sin
+  // descuentos ni cosas de afuera, en soles y con boleta o factura (es lo que
+  // se declara a SUNAT). Un delivery no (el servidor también lo revisa).
+  const puedeVentaGratuita =
+    ventaGratuita && !enCambio && !cotizacionEnVenta && !ordenEnVenta && !encargoEnVenta && pedidoACobrar?.tipo !== 'DELIVERY';
+  const esGratuita = puedeVentaGratuita && metodoPago === 'GRATUITA';
+  // Si la venta deja de poder ser gratuita (se cargó una mesa, un cambio...),
+  // vuelve a Efectivo para no mandar un método que no existe.
+  useEffect(() => {
+    if (metodoPago === 'GRATUITA' && !puedeVentaGratuita) setMetodoPago('EFECTIVO');
+  }, [metodoPago, puedeVentaGratuita]);
+  const problemaGratuita = !esGratuita
+    ? null
+    : tipoComprobante === 'NINGUNO'
+      ? 'La venta gratuita sale con boleta o factura: elige una arriba.'
+      : monedaVenta === 'USD'
+        ? 'La venta gratuita va en soles.'
+        : carrito.some(esFueraInventario)
+          ? 'Quita lo que no está en inventario: la venta gratuita solo lleva productos del inventario.'
+          : carrito.some((i) => i.descuentoMonto > 0)
+            ? 'Quita los descuentos: en la venta gratuita se declara el precio normal de cada producto.'
+            : null;
   const adelantoNum = redondear2(parseFloat(String(creditoAdelanto).replace(',', '.')) || 0);
   // Encargo al crédito: lo que ya adelantó en el pedido también cuenta.
   const adelantoValido = adelantoNum >= 0 && redondear2(adelantoNum + adelantoEncargo) < total;
@@ -1859,6 +1887,7 @@ export default function POS({
       ? recibidoUsdNum > 0 && vueltoUsd >= -0.005
       : metodoPago !== 'EFECTIVO' || sinVuelto || ((enCambio || adelantoEncargo > 0) && aCobrar === 0) || parseFloat(montoRecibido) >= aCobrar) &&
     !totalMenorQueAdelanto &&
+    !problemaGratuita &&
     (!encargoEnVenta || !esMixto) &&
     (!esCredito || adelantoValido) &&
     estadoMixto.listo;
@@ -1998,7 +2027,7 @@ export default function POS({
       // sin internet (no al crédito, ni una cotización, un cambio, una mesa,
       // un encargo o una orden: esas necesitan datos al día del servidor).
       const sePuedeSinConexion =
-        sinConexion && !esCredito && !cotizacionEnVenta && !enCambio && !cobrandoPedido && !encargoEnVenta && !ordenEnVenta &&
+        sinConexion && !esCredito && !esGratuita && !cotizacionEnVenta && !enCambio && !cobrandoPedido && !encargoEnVenta && !ordenEnVenta &&
         // En dólares necesita el tipo de cambio del servidor: no se guarda sin internet.
         monedaVenta !== 'USD';
       // Cliente registrado sin internet: si ya hay conexión, se crea ahora.
@@ -2029,7 +2058,9 @@ export default function POS({
         })),
         total,
         // Al crédito el servidor ignora el método: el pago queda pendiente.
-        metodo_pago: esCredito ? 'EFECTIVO' : metodoPago,
+        // En una venta gratuita no se paga nada (el servidor la guarda en 0).
+        metodo_pago: esCredito || esGratuita ? 'EFECTIVO' : metodoPago,
+        ...(esGratuita ? { gratuita: motivoGratuita } : {}),
         credito: esCredito ? { adelanto: adelantoNum, adelanto_metodo: creditoAdelantoMetodo, dias: creditoDias } : null,
         cotizacion_id: cotizacionEnVenta?.id || null,
         // Cambio de prenda: lo que el cliente devuelve de su venta anterior.
@@ -2121,7 +2152,9 @@ export default function POS({
       const datosVenta = {
         venta: {
           folio: resultado.folio,
-          total,
+          // Venta gratuita: el cliente no paga (los precios son el valor referencial).
+          total: esGratuita ? 0 : total,
+          ...(esGratuita ? { gratuita: motivoGratuita } : {}),
           // Comprobante en dólares: el total en US$ y el T.C. (el total de arriba es en soles).
           ...(enDolares ? { dolares: { total: totalUsd, tc: dolar.tc } } : {}),
           montoRecibido: conPagoDolares
@@ -2247,7 +2280,7 @@ export default function POS({
       setMixtoMontoOtro('');
       setMixtoSegundoMetodo('EFECTIVO');
       // Lo mismo con el crédito.
-      setMetodoPago((actual) => (actual === 'MIXTO' || actual === 'CREDITO' ? 'EFECTIVO' : actual));
+      setMetodoPago((actual) => (actual === 'MIXTO' || actual === 'CREDITO' || actual === 'GRATUITA' ? 'EFECTIVO' : actual));
       setCreditoAdelanto('');
       setCreditoAdelantoMetodo('EFECTIVO');
       setCreditoDias(30);
@@ -3459,7 +3492,46 @@ export default function POS({
                 {esCredito ? 'CRÉDITO · PAGA DESPUÉS' : '+ CRÉDITO · PAGA DESPUÉS'}
               </button>
             )}
+            {puedeVentaGratuita && (
+              <button className={`pos-metodo-mixto${esGratuita ? ' activo' : ''}`} onClick={() => setMetodoPago('GRATUITA')}>
+                {esGratuita ? 'GRATUITA · NO PAGA' : '+ GRATUITA · NO PAGA'}
+              </button>
+            )}
           </div>
+
+          {esGratuita && (
+            <div className="pos-mixto">
+              <span className="pos-mixto-titulo">Venta gratuita (transferencia gratuita)</span>
+              <div className="pos-mixto-paso">
+                <span className="pos-mixto-label">Motivo</span>
+                <div className="pos-mixto-chips">
+                  {MOTIVOS_GRATUITA.map((m) => (
+                    <button
+                      key={m.codigo}
+                      type="button"
+                      className={motivoGratuita === m.codigo ? 'activo' : ''}
+                      onClick={() => setMotivoGratuita(m.codigo)}
+                      title={m.detalle}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="pos-mixto-calculado">
+                <span>Valor de lo que se entrega</span>
+                <strong>S/ {total.toFixed(2)}</strong>
+              </div>
+              <div className="pos-mixto-calculado">
+                <span>Paga el cliente</span>
+                <strong>S/ 0.00</strong>
+              </div>
+              <p className="pos-credito-deuda">
+                Sale del stock y la {tipoComprobante === 'FACTURA' ? 'factura' : 'boleta'} va a SUNAT como transferencia gratuita con el valor de cada producto. No entra dinero a la caja.
+              </p>
+              {problemaGratuita && <p className="pos-mixto-error">{problemaGratuita}</p>}
+            </div>
+          )}
 
           {esCredito && (
             <div className="pos-mixto">
@@ -3772,6 +3844,8 @@ export default function POS({
                   : aCobrar > 0
                     ? `Hacer el cambio · cobrar S/ ${aCobrar.toFixed(2)}`
                     : 'Hacer el cambio'
+                : esGratuita
+                  ? `Registrar venta gratuita · ${nombreMotivoGratuita(motivoGratuita)}`
                 : esCredito
                   ? encargoEnVenta
                     ? `Entregar a cuenta · debe S/ ${quedaDebiendo.toFixed(2)}`

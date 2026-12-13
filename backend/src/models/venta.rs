@@ -103,6 +103,12 @@ pub struct NuevaVenta {
     /// dólares. `metodo_pago` llega como EFECTIVO (por el total en soles).
     #[serde(default)]
     pub pago_dolares: Option<crate::handlers::dolares::PagoDolares>,
+    /// Módulo VENTA_GRATUITA: código del catálogo 07 de SUNAT ("13" = Retiro,
+    /// "16" = Entrega a trabajadores...). Los productos llegan con su precio
+    /// normal (es el valor referencial); el cliente no paga nada. None = venta
+    /// de siempre.
+    #[serde(default)]
+    pub gratuita: Option<String>,
 }
 
 /// Lo que cambia al subir una venta hecha sin internet.

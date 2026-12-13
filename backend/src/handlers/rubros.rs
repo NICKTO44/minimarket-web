@@ -214,6 +214,9 @@ pub const MODULO_AVISOS_PAGO: &str = "AVISOS_PAGO";
 pub const MODULO_DOLARES: &str = "DOLARES";
 /// Alto contraste y colores (solo cambia cómo se ve la web; sin rubro).
 pub const MODULO_ALTO_CONTRASTE: &str = "ALTO_CONTRASTE";
+/// Venta gratuita: transferencia gratuita a SUNAT (obsequios a clientes,
+/// entregas a trabajadores). Ver logica/gratuita.rs.
+pub const MODULO_VENTA_GRATUITA: &str = "VENTA_GRATUITA";
 
 pub const RUBRO_TECNOLOGIA: &str = "TECNOLOGIA";
 
@@ -291,6 +294,7 @@ const MODULOS: &[&str] = &[
     MODULO_AVISOS_PAGO,
     MODULO_DOLARES,
     MODULO_ALTO_CONTRASTE,
+    MODULO_VENTA_GRATUITA,
 ];
 
 /// Rubro de un negocio que no eligió ninguno y no atiende en mesas.

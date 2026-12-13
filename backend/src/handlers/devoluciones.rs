@@ -299,6 +299,14 @@ async fn registrar_en(
     if estado != "COMPLETADA" {
         return Err((StatusCode::BAD_REQUEST, "Esa venta no está vigente: no se puede devolver nada de ella.".into()));
     }
+    // Venta gratuita (módulo VENTA_GRATUITA): no hubo pago que devolver. Si
+    // se registró por error, se anula la venta (vuelve el stock).
+    if crate::handlers::igv::gratuita_de_venta(conn, payload.venta_id).await.is_some() {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "Es una venta gratuita: no se devuelve. Si se registró por error, anula la venta o su comprobante.".into(),
+        ));
+    }
 
     // Sus líneas, con lo ya devuelto de cada una.
     let mut r_lineas = conn
