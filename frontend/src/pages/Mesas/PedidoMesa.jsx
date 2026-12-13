@@ -378,12 +378,20 @@ export default function PedidoMesa({ pedidoId, usuario, nombreTienda, mesas, onV
   };
   // Si se sale de la pantalla por el menú (sin "Volver"), lo mismo, unos
   // segundos después para que termine de guardarse lo último que se tocó.
-  useEffect(
-    () => () => {
-      setTimeout(() => api.pedidoDescartarVacio(pedidoId).catch(() => {}), 3000);
-    },
-    [pedidoId]
-  );
+  // Solo si de verdad se salió: si la pantalla se vuelve a montar con el
+  // mismo pedido (React en desarrollo, o al girar la tableta), no se toca,
+  // porque el mesero lo sigue usando (antes se borraba y salía "El pedido no
+  // existe" al enviar a preparar).
+  const pedidoEnPantalla = useRef(null);
+  useEffect(() => {
+    pedidoEnPantalla.current = pedidoId;
+    return () => {
+      pedidoEnPantalla.current = null;
+      setTimeout(() => {
+        if (pedidoEnPantalla.current !== pedidoId) api.pedidoDescartarVacio(pedidoId).catch(() => {});
+      }, 3000);
+    };
+  }, [pedidoId]);
 
   const cobrar = async () => {
     if (activos.length === 0) return;
