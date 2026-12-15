@@ -190,6 +190,61 @@
   filter: drop-shadow(0 24px 40px rgba(16, 24, 20, 0.22));
   user-select: none;
   pointer-events: none;
+  opacity: 0;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+}
+
+/* Rotación de pantallas: el celular que sale gira hacia la izquierda y
+   se aleja; el nuevo llega girando desde la derecha y queda flotando. */
+.login-escena-celular.es-entrando {
+  opacity: 1;
+  z-index: 2;
+  animation:
+    login-celular-entra 1.1s cubic-bezier(0.22, 0.61, 0.36, 1) both,
+    login-celular-flota 5s ease-in-out 1.1s infinite;
+}
+
+.login-escena-celular.es-saliendo {
+  z-index: 1;
+  animation: login-celular-sale 0.9s cubic-bezier(0.55, 0, 0.75, 0.3) both;
+}
+
+@keyframes login-celular-entra {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) perspective(1400px) translateX(22%) rotateY(-38deg) scale(0.86);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) perspective(1400px) translateX(0) rotateY(0) scale(1);
+  }
+}
+
+@keyframes login-celular-sale {
+  from {
+    opacity: 1;
+    transform: translate(-50%, -50%) perspective(1400px) translateX(0) rotateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -50%) perspective(1400px) translateX(-22%) rotateY(38deg) scale(0.86);
+  }
+}
+
+@keyframes login-celular-flota {
+  0%, 100% { transform: translate(-50%, -50%); }
+  50% { transform: translate(-50%, calc(-50% - 8px)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-escena-celular.es-entrando,
+  .login-escena-celular.es-saliendo {
+    animation: none;
+  }
+  .login-escena-celular.es-saliendo {
+    opacity: 0;
+  }
 }
 
 .login-escena-nodo {

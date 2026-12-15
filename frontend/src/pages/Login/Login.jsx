@@ -1,5 +1,5 @@
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, API_URL } from '../../api/api';
 import { calcularTema } from '../../utils/tema';
 import './Login.css';
@@ -226,13 +226,51 @@ const NODOS_ESCENA = [
 ];
 const porcentaje = (px) => `${(px / 560) * 100}%`;
 
+// Pantallas que rotan dentro del celular (WebP livianos, ~50 KB cada uno).
+// Se cargan con loading="lazy": en el celular la escena está oculta y no
+// se descargan. Para agregar otro rubro, basta sumar su imagen aquí.
+const PANTALLAS_ESCENA = [
+  '/images/login-bodega.webp',
+  '/images/login-restaurante.webp',
+  '/images/login-licoreria.webp',
+  '/images/login-ropa.webp',
+];
+const SEGUNDOS_POR_PANTALLA = 5;
+
+function usePantallaRotativa(total) {
+  // actual: la que entra; previa: la que sale (para animar las dos).
+  const [{ actual, previa }, setPaso] = useState({ actual: 0, previa: null });
+  useEffect(() => {
+    if (total < 2) return undefined;
+    // Con "reducir movimiento" del sistema se queda fija la primera.
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined;
+    const id = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        setPaso(({ actual: i }) => ({ actual: (i + 1) % total, previa: i }));
+      }
+    }, SEGUNDOS_POR_PANTALLA * 1000);
+    return () => clearInterval(id);
+  }, [total]);
+  return { actual, previa };
+}
+
 function EscenaCelular({ color }) {
+  const { actual, previa } = usePantallaRotativa(PANTALLAS_ESCENA.length);
   return (
     <div className="login-escena" style={{ '--escena-color': color }} aria-hidden="true">
       {ANILLOS.map((r) => (
         <span key={r} className="login-escena-anillo" style={{ width: porcentaje(2 * r), height: porcentaje(2 * r) }} />
       ))}
-      <img className="login-escena-celular" src="/images/login-celular.png" alt="" />
+      {PANTALLAS_ESCENA.map((src, i) => (
+        <img
+          key={src}
+          className={`login-escena-celular${i === actual ? ' es-entrando' : i === previa ? ' es-saliendo' : ''}`}
+          src={src}
+          alt=""
+          loading="lazy"
+          decoding="async"
+        />
+      ))}
       {NODOS_ESCENA.map(({ Icono, radio, angulo }) => {
         const rad = (angulo * Math.PI) / 180;
         return (

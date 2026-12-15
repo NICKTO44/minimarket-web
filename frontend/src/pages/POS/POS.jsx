@@ -840,6 +840,31 @@ export default function POS({
   useAlCambiarDeDia(() => {
     api.productos().then(setProductos).catch(() => {});
   });
+  // Stock al día sin recargar la página: cada minuto (y al volver a esta
+  // ventana) se vuelve a leer la lista en segundo plano. Solo cambia la lista
+  // de productos; el carrito, la búsqueda y el cliente quedan como estaban.
+  // Así una compra recibida en otro equipo se ve sin apretar F5.
+  useEffect(() => {
+    const refrescar = () => {
+      if (document.visibilityState !== 'visible') return;
+      const ahora = Date.now();
+      if (ahora - ultimaRecarga.current < 20000) return;
+      ultimaRecarga.current = ahora;
+      api
+        .productos()
+        .then((lista) => Array.isArray(lista) && setProductos(lista))
+        .catch(() => {});
+    };
+    const intervalo = setInterval(refrescar, 60000);
+    const alVolver = () => document.visibilityState === 'visible' && refrescar();
+    document.addEventListener('visibilitychange', alVolver);
+    window.addEventListener('focus', refrescar);
+    return () => {
+      clearInterval(intervalo);
+      document.removeEventListener('visibilitychange', alVolver);
+      window.removeEventListener('focus', refrescar);
+    };
+  }, []);
 
   useEffect(() => {
     const texto = busquedaCliente.trim();
