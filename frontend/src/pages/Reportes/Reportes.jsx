@@ -11,7 +11,7 @@ import VentasEditorial from './VentasEditorial';
 import VerComprobanteVenta from '../../components/VerComprobanteVenta';
 import { TIPO_XLSX } from '../../utils/hojas';
 import { descargarArchivo } from '../../utils/pdfTicket';
-import { libroReporteVentas } from '../../utils/reporteVentasExcel';
+import { libroComprobantesSunat, libroReporteVentas } from '../../utils/reporteVentasExcel';
 
 // Nombres de la tabla "Ventas por método de pago" que piden aclaración.
 const NOMBRE_EN_REPORTE = {
@@ -60,7 +60,7 @@ function ayudaDelMetodo(metodo) {
 // Resumen); onFiltroUsado avisa que ya se aplicó, para no repetirlo.
 // costeo: restaurante con el módulo "Margen por plato" (solo administrador).
 // editoriales: módulo "Ficha del libro" (librería): pestaña de ventas por editorial.
-export default function Reportes({ ganancias = false, costeo = false, editoriales = false, nombreNegocio = '', onVerSinPrecio, metodoInicial = null, onFiltroUsado }) {
+export default function Reportes({ ganancias = false, costeo = false, editoriales = false, nombreNegocio = '', ruc = '', registroSunat = false, onVerSinPrecio, metodoInicial = null, onFiltroUsado }) {
   const [pestana, setPestana] = useState('VENTAS');
   const [fechaInicio, setFechaInicio] = useState(hoy());
   const [fechaFin, setFechaFin] = useState(hoy());
@@ -189,6 +189,28 @@ export default function Reportes({ ganancias = false, costeo = false, editoriale
     descargarArchivo(libro, `Ventas-${rango}.xlsx`, { tipo: TIPO_XLSX });
   };
 
+  // Excel para el contador: solo boletas, facturas y notas de crédito
+  // informadas a SUNAT (sin notas de venta ni rechazados). Solo administrador.
+  const [bajandoContador, setBajandoContador] = useState(false);
+  const descargarParaContador = async () => {
+    setBajandoContador(true);
+    setMensaje(null);
+    try {
+      const filas = await api.reportesComprobantesSunat(fechaInicio, fechaFin);
+      if (!filas?.length) {
+        setMensaje({ tipo: 'error', texto: 'No hay boletas, facturas ni notas de crédito en estas fechas.' });
+        return;
+      }
+      const libro = libroComprobantesSunat({ negocio: nombreNegocio, ruc, fechaInicio, fechaFin, filas });
+      const rango = fechaInicio === fechaFin ? fechaInicio : `${fechaInicio}_al_${fechaFin}`;
+      descargarArchivo(libro, `Comprobantes-SUNAT-${rango}.xlsx`, { tipo: TIPO_XLSX });
+    } catch (e) {
+      setMensaje({ tipo: 'error', texto: e.message });
+    } finally {
+      setBajandoContador(false);
+    }
+  };
+
   const aplicarRangoRapido = (dias, hasta = 0) => {
     setFechaInicio(hoyLima(-dias));
     setFechaFin(hoyLima(-hasta));
@@ -291,6 +313,17 @@ export default function Reportes({ ganancias = false, costeo = false, editoriale
         <button type="button" className="rep-boton-excel" onClick={descargarExcel} disabled={cargando || !estadisticas}>
           Descargar Excel
         </button>
+        {registroSunat && (
+          <button
+            type="button"
+            className="rep-boton-excel rep-boton-contador"
+            onClick={descargarParaContador}
+            disabled={bajandoContador}
+            title="Solo boletas, facturas y notas de crédito enviadas a SUNAT, con base imponible e IGV"
+          >
+            {bajandoContador ? 'Preparando…' : 'Excel para el contador (SUNAT)'}
+          </button>
+        )}
       </div>
 
       {mensaje && <p className="rep-mensaje">{mensaje.texto}</p>}

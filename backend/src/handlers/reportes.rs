@@ -437,3 +437,248 @@ pub async fn compras_por_rango(
     }
     Ok(Json(compras))
 }
+
+// ---------------------------------------------------------------------------
+// Registro de ventas para el contador: solo lo que se informó a SUNAT
+// ---------------------------------------------------------------------------
+
+/// Un comprobante (boleta, factura o nota de crédito) del registro de ventas.
+/// Los montos salen del documento tal como se envió a SUNAT; una nota de
+/// crédito va en negativo y un comprobante anulado (dado de baja) en 0.
+#[derive(serde::Serialize, Debug, Clone, PartialEq)]
+pub struct ComprobanteRegistro {
+    /// "AAAA-MM-DD" de emisión (hora de Perú).
+    pub fecha: String,
+    /// Catálogo 01 de SUNAT: "01" factura, "03" boleta, "07" nota de crédito.
+    pub tipo_cpe: String,
+    pub serie: String,
+    pub numero: i64,
+    /// Catálogo 06: "6" RUC, "1" DNI, "-" sin documento (clientes varios).
+    pub cliente_tipo_doc: String,
+    pub cliente_numero: String,
+    pub cliente_nombre: String,
+    pub gravadas: f64,
+    pub exoneradas: f64,
+    pub inafectas: f64,
+    pub gratuitas: f64,
+    pub igv: f64,
+    pub total: f64,
+    pub moneda: String,
+    pub tipo_cambio: Option<f64>,
+    /// ACEPTADO, PENDIENTE (aún no confirmado por SUNAT) o ANULADO.
+    pub estado: String,
+    /// Nota de crédito: el comprobante que modifica ("BM01-15").
+    pub referencia: Option<String>,
+    pub folio_venta: String,
+}
+
+fn num_json(v: &serde_json::Value) -> f64 {
+    v.as_f64().or_else(|| v.as_str().and_then(|s| s.trim().parse().ok())).unwrap_or(0.0)
+}
+
+fn r2(x: f64) -> f64 {
+    (x * 100.0).round() / 100.0
+}
+
+/// Fila del registro a partir del documento enviado a SUNAT (Greenter).
+/// `signo` = -1 para las notas de crédito. Devuelve None si no hay documento.
+fn registro_desde_documento(doc: &serde_json::Value, signo: f64) -> Option<ComprobanteRegistro> {
+    if !doc.is_object() || doc.get("mtoImpVenta").is_none() {
+        return None;
+    }
+    let s = |k: &str| doc[k].as_str().map(|t| t.trim().to_string()).unwrap_or_default();
+    let m = |k: &str| r2(signo * num_json(&doc[k]));
+    let ref_doc = doc["numDocfectado"].as_str().map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
+    Some(ComprobanteRegistro {
+        fecha: s("fechaEmision").chars().take(10).collect(),
+        tipo_cpe: s("tipoDoc"),
+        serie: s("serie"),
+        numero: s("correlativo").parse().unwrap_or(0),
+        cliente_tipo_doc: doc["client"]["tipoDoc"].as_str().unwrap_or("-").trim().to_string(),
+        cliente_numero: doc["client"]["numDoc"].as_str().unwrap_or("").trim().to_string(),
+        cliente_nombre: doc["client"]["rznSocial"].as_str().unwrap_or("").trim().to_string(),
+        gravadas: m("mtoOperGravadas"),
+        exoneradas: m("mtoOperExoneradas"),
+        inafectas: m("mtoOperInafectas"),
+        gratuitas: m("mtoOperGratuitas"),
+        igv: m("mtoIGV"),
+        total: m("mtoImpVenta"),
+        moneda: { let t = s("tipoMoneda"); if t.is_empty() { "PEN".into() } else { t } },
+        tipo_cambio: None,
+        estado: String::new(),
+        referencia: ref_doc,
+        folio_venta: String::new(),
+    })
+}
+
+/// Un comprobante dado de baja va en el registro con sus montos en 0.
+fn como_anulado(mut r: ComprobanteRegistro) -> ComprobanteRegistro {
+    for v in [&mut r.gravadas, &mut r.exoneradas, &mut r.inafectas, &mut r.gratuitas, &mut r.igv, &mut r.total] {
+        *v = 0.0;
+    }
+    r.estado = "ANULADO".into();
+    r
+}
+
+/// Un día antes o después de "AAAA-MM-DD" (para no perder los de la noche,
+/// que la base puede guardar con la fecha UTC del día siguiente).
+fn dia_vecino(fecha: &str, dias: i64) -> String {
+    chrono::NaiveDate::parse_from_str(fecha, "%Y-%m-%d")
+        .map(|d| (d + chrono::Duration::days(dias)).format("%Y-%m-%d").to_string())
+        .unwrap_or_else(|_| fecha.to_string())
+}
+
+/// GET /reportes/comprobantes-sunat?fecha_inicio&fecha_fin — registro de
+/// ventas para el contador: boletas, facturas y notas de crédito informadas
+/// a SUNAT (aceptadas o aún pendientes), sin notas de venta ni rechazados.
+/// Solo el administrador.
+pub async fn comprobantes_sunat(
+    Extension(tenant): Extension<Arc<TenantDb>>,
+    Extension(claims): Extension<crate::models::auth::Claims>,
+    Query(rango): Query<RangoFechas>,
+) -> Result<Json<Vec<ComprobanteRegistro>>, (StatusCode, String)> {
+    if !crate::middleware_auth::es_admin(&claims) {
+        return Err((StatusCode::FORBIDDEN, "Solo el administrador descarga el registro de comprobantes.".into()));
+    }
+    let e500 = |e: libsql::Error| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
+    let conn = tenant.0.connect().map_err(e500)?;
+    let (desde, hasta) = (dia_vecino(&rango.fecha_inicio, -1), dia_vecino(&rango.fecha_fin, 1));
+    let mut salida: Vec<ComprobanteRegistro> = Vec::new();
+
+    // Boletas y facturas.
+    let mut filas = conn
+        .query(
+            "SELECT ce.tipo, COALESCE(ce.serie, ''), COALESCE(ce.numero, 0), ce.estado, COALESCE(ce.anulacion, ''),
+                    COALESCE(ce.fecha_emision, v.fecha_hora), COALESCE(ce.cliente_documento, ''),
+                    COALESCE(ce.cliente_nombre, c.nombre_razon_social, ''), CAST(v.total AS REAL), v.folio,
+                    ca.documento, ce.tipo_cambio
+             FROM comprobantes_electronicos ce
+             JOIN ventas v ON v.id = ce.venta_id
+             LEFT JOIN clientes c ON c.id = v.cliente_id
+             LEFT JOIN comprobante_archivos ca ON ca.comprobante_id = ce.id
+             WHERE ce.estado IN ('ACEPTADO', 'PENDIENTE') AND ce.serie IS NOT NULL
+               AND substr(COALESCE(ce.fecha_emision, v.fecha_hora), 1, 10) BETWEEN ?1 AND ?2",
+            libsql::params![desde.clone(), hasta.clone()],
+        )
+        .await
+        .map_err(e500)?;
+    while let Some(f) = filas.next().await.map_err(e500)? {
+        let tipo: String = f.get(0).unwrap_or_default();
+        let estado: String = f.get(3).unwrap_or_default();
+        let anulacion: String = f.get(4).unwrap_or_default();
+        let documento: Option<serde_json::Value> = f.get::<String>(10).ok().and_then(|t| serde_json::from_str(&t).ok());
+        let mut r = match documento.as_ref().and_then(|d| registro_desde_documento(d, 1.0)) {
+            Some(r) => r,
+            None => {
+                // Sin el documento guardado (comprobantes de FacturaLibre):
+                // el total de la venta, sin desglose.
+                let doc_cliente: String = f.get(6).unwrap_or_default();
+                let doc_cliente = doc_cliente.trim().to_string();
+                ComprobanteRegistro {
+                    fecha: f.get::<String>(5).unwrap_or_default().chars().take(10).collect(),
+                    tipo_cpe: if tipo == "FACTURA" { "01".into() } else { "03".into() },
+                    serie: f.get(1).unwrap_or_default(),
+                    numero: f.get(2).unwrap_or_default(),
+                    cliente_tipo_doc: match doc_cliente.len() { 11 => "6".into(), 8 => "1".into(), _ => "-".into() },
+                    cliente_numero: doc_cliente,
+                    cliente_nombre: f.get(7).unwrap_or_default(),
+                    gravadas: 0.0,
+                    exoneradas: 0.0,
+                    inafectas: 0.0,
+                    gratuitas: 0.0,
+                    igv: 0.0,
+                    total: r2(f.get(8).unwrap_or(0.0)),
+                    moneda: "PEN".into(),
+                    tipo_cambio: None,
+                    estado: String::new(),
+                    referencia: None,
+                    folio_venta: String::new(),
+                }
+            }
+        };
+        r.folio_venta = f.get(9).unwrap_or_default();
+        r.tipo_cambio = f.get::<f64>(11).ok();
+        r.estado = estado;
+        if anulacion == "ANULADO" {
+            r = como_anulado(r);
+        }
+        salida.push(r);
+    }
+    drop(filas);
+
+    // Notas de crédito (restan). Una base sin la tabla no tiene notas.
+    if let Ok(mut filas) = conn
+        .query(
+            "SELECT n.documento, n.estado, n.fecha_emision, COALESCE(v.folio, ''), n.serie, n.numero, CAST(n.total AS REAL)
+             FROM notas_credito n
+             LEFT JOIN ventas v ON v.id = n.venta_id
+             WHERE n.estado IN ('ACEPTADO', 'PENDIENTE') AND substr(n.fecha_emision, 1, 10) BETWEEN ?1 AND ?2",
+            libsql::params![desde, hasta],
+        )
+        .await
+    {
+        while let Some(f) = filas.next().await.map_err(e500)? {
+            let documento: Option<serde_json::Value> = f.get::<String>(0).ok().and_then(|t| serde_json::from_str(&t).ok());
+            let mut r = match documento.as_ref().and_then(|d| registro_desde_documento(d, -1.0)) {
+                Some(r) => r,
+                None => ComprobanteRegistro {
+                    fecha: f.get::<String>(2).unwrap_or_default().chars().take(10).collect(),
+                    tipo_cpe: "07".into(),
+                    serie: f.get(4).unwrap_or_default(),
+                    numero: f.get(5).unwrap_or_default(),
+                    cliente_tipo_doc: "-".into(),
+                    cliente_numero: String::new(),
+                    cliente_nombre: String::new(),
+                    gravadas: 0.0,
+                    exoneradas: 0.0,
+                    inafectas: 0.0,
+                    gratuitas: 0.0,
+                    igv: 0.0,
+                    total: r2(-f.get::<f64>(6).unwrap_or(0.0)),
+                    moneda: "PEN".into(),
+                    tipo_cambio: None,
+                    estado: String::new(),
+                    referencia: None,
+                    folio_venta: String::new(),
+                },
+            };
+            r.estado = f.get(1).unwrap_or_default();
+            r.folio_venta = f.get(3).unwrap_or_default();
+            salida.push(r);
+        }
+    }
+
+    // El corte exacto, con la fecha de emisión del documento (hora de Perú).
+    salida.retain(|r| r.fecha.as_str() >= rango.fecha_inicio.as_str() && r.fecha.as_str() <= rango.fecha_fin.as_str());
+    salida.sort_by(|a, b| (a.fecha.as_str(), a.tipo_cpe.as_str(), a.serie.as_str(), a.numero).cmp(&(b.fecha.as_str(), b.tipo_cpe.as_str(), b.serie.as_str(), b.numero)));
+    Ok(Json(salida))
+}
+
+#[cfg(test)]
+mod pruebas_registro {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn fila_de_boleta_y_de_nota() {
+        let boleta = json!({
+            "tipoDoc": "03", "serie": "BM01", "correlativo": "15", "fechaEmision": "2026-12-15T22:10:00-05:00",
+            "tipoMoneda": "PEN", "client": { "tipoDoc": "1", "numDoc": "12345678", "rznSocial": "JUAN PEREZ" },
+            "mtoOperGravadas": 17.88, "mtoOperExoneradas": 0.0, "mtoOperInafectas": 0.0, "mtoOperGratuitas": 0.17,
+            "mtoIGV": 3.22, "mtoImpVenta": 21.1
+        });
+        let r = registro_desde_documento(&boleta, 1.0).unwrap();
+        assert_eq!((r.fecha.as_str(), r.tipo_cpe.as_str(), r.serie.as_str(), r.numero), ("2026-12-15", "03", "BM01", 15));
+        assert_eq!((r.cliente_tipo_doc.as_str(), r.cliente_numero.as_str()), ("1", "12345678"));
+        assert_eq!((r.gravadas, r.igv, r.total, r.gratuitas), (17.88, 3.22, 21.1, 0.17));
+        let nota = json!({ "tipoDoc": "07", "serie": "BN01", "correlativo": "2", "fechaEmision": "2026-12-16T09:00:00-05:00",
+            "numDocfectado": "BM01-15", "client": { "tipoDoc": "1", "numDoc": "12345678", "rznSocial": "JUAN PEREZ" },
+            "mtoOperGravadas": 5.93, "mtoIGV": 1.07, "mtoImpVenta": 7.0 });
+        let n = registro_desde_documento(&nota, -1.0).unwrap();
+        assert_eq!((n.total, n.igv, n.referencia.as_deref()), (-7.0, -1.07, Some("BM01-15")));
+        let a = como_anulado(r);
+        assert_eq!((a.total, a.igv, a.estado.as_str()), (0.0, 0.0, "ANULADO"));
+        assert!(registro_desde_documento(&json!({}), 1.0).is_none());
+        assert_eq!(dia_vecino("2026-12-01", -1), "2026-11-30");
+    }
+}

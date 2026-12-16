@@ -442,6 +442,7 @@ async fn main() {
         .route("/reportes/mas-vendidos-por-categoria", get(handlers::reportes::mas_vendidos_por_categoria))
         .route("/reportes/estadisticas", get(handlers::reportes::estadisticas_completas))
         .route("/reportes/compras", get(handlers::reportes::compras_por_rango))
+        .route("/reportes/comprobantes-sunat", get(handlers::reportes::comprobantes_sunat))
         .route("/reportes/ganancias", get(handlers::ganancias::reporte))
         .route("/reportes/ganancias/periodo", get(handlers::ganancias::periodo))
         .route("/ganancias/costos", get(handlers::ganancias::costos))

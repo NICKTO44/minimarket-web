@@ -75,6 +75,11 @@
   cursor: pointer;
 }
 
+.rep-boton-contador {
+  background: white;
+  color: #1d6f42;
+}
+
 .rep-boton-excel:disabled {
   opacity: 0.5;
   cursor: default;

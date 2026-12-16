@@ -588,6 +588,8 @@ export const api = {
   reportesGananciasPeriodo: (desde, hasta) => request(`/reportes/ganancias/periodo?desde=${desde}&hasta=${hasta}`),
   reportesEstadisticas: (inicio, fin) => request(`/reportes/estadisticas?fecha_inicio=${inicio}&fecha_fin=${fin}`),
   reportesCompras: (inicio, fin) => request(`/reportes/compras?fecha_inicio=${inicio}&fecha_fin=${fin}`),
+  // Registro de ventas para el contador: solo lo informado a SUNAT (solo administrador).
+  reportesComprobantesSunat: (inicio, fin) => request(`/reportes/comprobantes-sunat?fecha_inicio=${inicio}&fecha_fin=${fin}`),
   // Módulo "Reporte de ganancias" (solo administrador). mes: "2026-10".
   reportesGanancias: (mes) => request(`/reportes/ganancias${mes ? `?mes=${mes}` : ''}`),
   // Costo promedio de cada producto: [{ producto_id, costo_promedio }]

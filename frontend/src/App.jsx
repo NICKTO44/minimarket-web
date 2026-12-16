@@ -1056,6 +1056,8 @@ function App() {
             costeo={negocio.rubro === 'RESTAURANTE' && negocio.modulos.includes(MODULO_COSTEO) && conPermisosDeAdmin(usuarioActual)}
             editoriales={negocio.modulos.includes(MODULO_FICHA_LIBRO)}
             nombreNegocio={nombreNegocioTitulo}
+            ruc={configuracionTienda?.ruc}
+            registroSunat={conPermisosDeAdmin(usuarioActual)}
             metodoInicial={metodoReporte}
             onFiltroUsado={() => setMetodoReporte(null)}
             onVerSinPrecio={() => {
