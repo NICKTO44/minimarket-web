@@ -84,6 +84,7 @@ pub async fn emitir_comprobante(
             precio_unitario: l.precio_unitario,
             unidad_medida: l.unidad_medida,
             afectacion: l.afectacion,
+            regalo: l.regalo,
         })
         .collect();
 

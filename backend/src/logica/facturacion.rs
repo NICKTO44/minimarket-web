@@ -31,6 +31,9 @@ pub struct ItemFactura {
     pub unidad_medida: String,
     /// Gravado, exonerado o inafecto (catálogo 07 de SUNAT).
     pub afectacion: Afectacion,
+    /// Regalo dentro de una venta normal (bonificación): `precio_unitario`
+    /// es su valor referencial y el cliente no paga nada por la línea.
+    pub regalo: bool,
 }
 
 pub struct DatosParaEmitir {

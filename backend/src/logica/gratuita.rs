@@ -65,6 +65,40 @@ pub fn linea(cantidad: f64, precio_referencial: f64, tasa: f64) -> LineaGratuita
     LineaGratuita { valor_unitario, valor_venta, igv }
 }
 
+// ---------------------------------------------------------------------------
+// Regalo dentro de una venta normal (vaso o bolsa gratis con la compra)
+// ---------------------------------------------------------------------------
+//
+// Es una bonificación que se da con la compra, como costumbre del comercio:
+// no es venta ni retiro gravado, así que va como "Inafecto – Retiro por
+// bonificación" (31), sin IGV. Un producto exonerado va como "Exonerado –
+// Transferencia gratuita" (21). La línea cobra 0 y declara su valor
+// referencial; el total va en operaciones gratuitas. SUNAT rechaza (3105)
+// una línea gravada en 0, que es como salía antes.
+
+/// Código del catálogo 07 para un regalo de un producto gravado o inafecto.
+pub const CODIGO_REGALO: &str = "31";
+/// Código del catálogo 07 para un regalo de un producto exonerado.
+pub const CODIGO_REGALO_EXONERADO: &str = "21";
+
+/// Código de afectación del regalo según cómo está el producto.
+pub fn codigo_regalo(afectacion: crate::logica::igv::Afectacion) -> &'static str {
+    if afectacion == crate::logica::igv::Afectacion::Exonerado { CODIGO_REGALO_EXONERADO } else { CODIGO_REGALO }
+}
+
+/// Línea de regalo: valor referencial sin IGV (el precio de lista, quitándole
+/// el IGV si el producto es gravado) y sin IGV que declarar.
+pub fn linea_regalo(cantidad: f64, precio_referencial: f64, afectacion: crate::logica::igv::Afectacion, tasa: f64) -> LineaGratuita {
+    let valor_unitario = if afectacion == crate::logica::igv::Afectacion::Gravado {
+        precio_referencial / (1.0 + tasa / 100.0)
+    } else {
+        precio_referencial
+    };
+    // Al menos 1 céntimo: SUNAT pide una base mayor que 0 en la línea.
+    let valor_venta = round2(cantidad * valor_unitario).max(0.01);
+    LineaGratuita { valor_unitario, valor_venta, igv: 0.0 }
+}
+
 /// Totales de las líneas: (operaciones gratuitas, IGV de las gratuitas).
 pub fn totales(lineas: &[LineaGratuita]) -> (f64, f64) {
     let op = round2(lineas.iter().map(|l| l.valor_venta).sum());

@@ -260,6 +260,7 @@ pub async fn probar(conn: &libsql::Connection) -> Vec<Chequeo> {
             precio_unitario: 1.18,
             unidad_medida: "UNIDAD".to_string(),
             afectacion: Afectacion::Gravado,
+            regalo: false,
         }],
         detraccion: None,
         credito: None,

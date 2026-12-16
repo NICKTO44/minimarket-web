@@ -1055,6 +1055,7 @@ function App() {
             ganancias={negocio.modulos.includes(MODULO_GANANCIAS) && conPermisosDeAdmin(usuarioActual)}
             costeo={negocio.rubro === 'RESTAURANTE' && negocio.modulos.includes(MODULO_COSTEO) && conPermisosDeAdmin(usuarioActual)}
             editoriales={negocio.modulos.includes(MODULO_FICHA_LIBRO)}
+            nombreNegocio={nombreNegocioTitulo}
             metodoInicial={metodoReporte}
             onFiltroUsado={() => setMetodoReporte(null)}
             onVerSinPrecio={() => {

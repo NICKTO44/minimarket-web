@@ -389,6 +389,14 @@ pub async fn lineas_en_moneda(
         .map(|(i, mut l)| {
             let (lista_soles, en_moneda) = precios.get(i).copied().unwrap_or((0.0, None));
             let sin_descuento = (l.precio_unitario - lista_soles).abs() < 1e-6 && lista_soles > 0.0;
+            // Regalo: sigue en 0; solo su valor referencial pasa a US$.
+            if l.regalo {
+                l.precio_unitario = match en_moneda {
+                    Some(pm) => pm,
+                    None => l.precio_unitario / m.tipo_cambio,
+                };
+                return l;
+            }
             match en_moneda {
                 Some(pm) if sin_descuento => {
                     l.precio_unitario = pm;

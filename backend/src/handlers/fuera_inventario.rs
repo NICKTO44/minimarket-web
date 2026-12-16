@@ -320,6 +320,7 @@ pub async fn lineas_para_comprobante(conn: &libsql::Connection, venta_id: i64) -
             unidad_medida: l.unidad_medida,
             total: l.total,
             afectacion: Afectacion::Gravado,
+            regalo: false,
         })
         .collect()
 }

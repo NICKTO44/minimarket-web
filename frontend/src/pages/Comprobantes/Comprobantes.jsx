@@ -127,6 +127,26 @@ export default function Comprobantes({ usuario, nombreTienda = 'Mi Minimarket', 
   const reenviar = (comp) => reenviarAlgo(comp.id, `${comp.serie}-${comp.numero}`, () => api.comprobanteReenviar(comp.id));
   const reenviarNota = (n) => reenviarAlgo(`nc-${n.id}`, `Nota ${n.serie}-${n.numero}`, () => api.notaCreditoReenviar(n.id));
 
+  // Boleta o factura RECHAZADA: para SUNAT no existe y no se corrige, así que
+  // se emite otra para la misma venta (con número nuevo), con el mismo tipo y
+  // cliente. Solo emite el comprobante: la venta, el stock y la caja no cambian.
+  const ventasConComprobanteVigente = new Set(
+    comprobantes.filter((x) => x.id && ['ACEPTADO', 'PENDIENTE'].includes(x.estado)).map((x) => x.venta_id)
+  );
+  const puedeEmitirDeNuevo = (c) =>
+    c.proveedor === 'SUNAT_DIRECTO' && c.id && c.estado === 'RECHAZADO' && !ventasConComprobanteVigente.has(c.venta_id);
+  const emitirDeNuevo = (c) =>
+    reenviarAlgo(`de-${c.id}`, `Venta ${c.folio_venta}`, async () => {
+      const r = await api.comprobanteEmitir({
+        venta_id: c.venta_id,
+        tipo: c.tipo,
+        cliente_documento: c.cliente_documento || null,
+        cliente_nombre: c.cliente_nombre || null,
+      });
+      const nombre = `${r.tipo === 'FACTURA' ? 'Factura' : 'Boleta'} ${r.serie}-${r.numero}`;
+      return { estado: r.estado, mensaje: r.estado === 'ACEPTADO' ? `${nombre} aceptada.` : `${nombre}: ${r.mensaje}` };
+    });
+
   const consultarAnulacion = (c) =>
     reenviarAlgo(`an-${c.id}`, `Anulación de ${c.serie}-${c.numero}`, async () => {
       const r = await api.comprobanteAnulacionConsultar(c.id);
@@ -844,6 +864,18 @@ export default function Comprobantes({ usuario, nombreTienda = 'Mi Minimarket', 
                       <div className="comp-acciones-sunat">
                         <button className="comp-boton-imprimir comp-boton-emitir" onClick={() => setEmitirPara(c)}>
                           Emitir boleta / factura
+                        </button>
+                      </div>
+                    )}
+                    {puedeEmitirDeNuevo(c) && (
+                      <div className="comp-acciones-sunat">
+                        <button
+                          className="comp-boton-imprimir comp-boton-emitir"
+                          onClick={() => emitirDeNuevo(c)}
+                          disabled={reenviando === `de-${c.id}`}
+                          title="Emite otra boleta o factura para esta venta, con número nuevo. No toca el stock ni la caja."
+                        >
+                          {reenviando === `de-${c.id}` ? 'Emitiendo…' : '↻ Emitir de nuevo'}
                         </button>
                       </div>
                     )}

@@ -144,6 +144,27 @@ pub fn armar_documento(
                     "mtoPrecioUnitario": 0.0,
                 });
             }
+            // Regalo dentro de la venta (vaso, bolsa): bonificación sin IGV,
+            // con su valor referencial (logica/gratuita.rs).
+            if it.regalo {
+                let l = crate::logica::gratuita::linea_regalo(it.cantidad, it.precio_unitario, it.afectacion, datos.tasa);
+                return json!({
+                    "unidad": unidad_sunat_directo(&it.unidad_medida),
+                    "cantidad": it.cantidad,
+                    "codProducto": format!("P{:03}", idx + 1),
+                    "codProdSunat": codigo_producto_sunat,
+                    "descripcion": it.descripcion,
+                    "mtoValorUnitario": 0.0,
+                    "mtoValorGratuito": round6(l.valor_unitario),
+                    "mtoValorVenta": l.valor_venta,
+                    "mtoBaseIgv": l.valor_venta,
+                    "porcentajeIgv": 0.0,
+                    "igv": 0.0,
+                    "tipAfeIgv": crate::logica::gratuita::codigo_regalo(it.afectacion),
+                    "totalImpuestos": 0.0,
+                    "mtoPrecioUnitario": 0.0,
+                });
+            }
             let gravado = it.afectacion == Afectacion::Gravado;
             let valor_unitario = valor_sin_igv(it.precio_unitario, it.afectacion, datos.tasa);
             let valor_venta = round2(it.cantidad * valor_unitario);
@@ -226,6 +247,26 @@ pub fn armar_documento(
 
     if es_factura {
         documento["formaPago"] = json!({ "moneda": moneda, "tipo": "Contado" });
+    }
+
+    // Regalos dentro de una venta normal: su valor referencial va en
+    // operaciones gratuitas (sin IGV) y se agrega la leyenda 1002. Lo cobrado
+    // no cambia. Sin regalos, el documento queda exactamente como siempre.
+    if datos.gratuita.is_none() && datos.items.iter().any(|it| it.regalo) {
+        let op_gratuitas = round2(
+            datos
+                .items
+                .iter()
+                .filter(|it| it.regalo)
+                .map(|it| crate::logica::gratuita::linea_regalo(it.cantidad, it.precio_unitario, it.afectacion, datos.tasa).valor_venta)
+                .sum(),
+        );
+        documento["mtoOperGratuitas"] = json!(op_gratuitas);
+        documento["mtoIGVGratuitas"] = json!(0.0);
+        documento["legends"]
+            .as_array_mut()
+            .expect("legends es una lista")
+            .push(json!({ "code": crate::logica::gratuita::CODIGO_LEYENDA, "value": crate::logica::gratuita::LEYENDA }));
     }
 
     // Transferencia gratuita: nada que pagar; el valor referencial y su IGV
@@ -760,7 +801,7 @@ mod tests {
     }
 
     fn item(desc: &str, cantidad: f64, precio: f64, afectacion: Afectacion) -> ItemFactura {
-        ItemFactura { descripcion: desc.into(), cantidad, precio_unitario: precio, unidad_medida: "UNIDAD".into(), afectacion }
+        ItemFactura { descripcion: desc.into(), cantidad, precio_unitario: precio, unidad_medida: "UNIDAD".into(), afectacion, regalo: false }
     }
 
     /// Boleta de 2 polos de S/ 59 y unas medias de S/ 35.40 (IGV 18 %).
@@ -811,6 +852,68 @@ mod tests {
             assert_eq!(codigo_establecimiento(malo), "0000", "{malo}");
         }
         assert_eq!(codigo_establecimiento(" 0002 "), "0002");
+    }
+
+    /// Caso de la licorería (BM01-959, rechazada con 3105): 3 cervezas de
+    /// S/ 7 cobradas, 2 vasos de S/ 0.10 de regalo y 1 vaso cobrado.
+    #[test]
+    fn regalo_dentro_de_la_venta() {
+        let lineas = [(21.0, Afectacion::Gravado), (0.0, Afectacion::Gravado), (0.10, Afectacion::Gravado)];
+        let d = crate::logica::igv::desglosar(21.10, &lineas, 18.0);
+        let vaso_regalo = ItemFactura { regalo: true, ..item("Vaso grande unidad", 2.0, 0.10, Afectacion::Gravado) };
+        let datos = DatosParaEmitir {
+            subtotal: d.gravadas,
+            igv: d.igv,
+            total: d.total,
+            items: vec![
+                item("Cerveza Cristal 650 ml", 3.0, 7.0, Afectacion::Gravado),
+                vaso_regalo,
+                item("Vaso grande unidad", 1.0, 0.10, Afectacion::Gravado),
+            ],
+            ..boleta()
+        };
+        let doc = armar_documento(&datos, &emisor(), "BM01", 972, "2026-12-16", "10:00:00", "");
+        let regalo = &doc["details"][1];
+        assert_eq!(regalo["tipAfeIgv"], "31");
+        assert_eq!((regalo["mtoValorUnitario"].as_f64(), regalo["mtoPrecioUnitario"].as_f64()), (Some(0.0), Some(0.0)));
+        // Valor referencial sin IGV (0.10 / 1.18) y base > 0: con base 0 SUNAT daba 3105.
+        assert_eq!(regalo["mtoValorGratuito"].as_f64(), Some(0.084746));
+        assert_eq!((regalo["mtoValorVenta"].as_f64(), regalo["mtoBaseIgv"].as_f64()), (Some(0.17), Some(0.17)));
+        assert_eq!((regalo["igv"].as_f64(), regalo["porcentajeIgv"].as_f64()), (Some(0.0), Some(0.0)));
+        // Lo cobrado no cambia.
+        assert_eq!(doc["mtoImpVenta"].as_f64(), Some(21.10));
+        let igv_lineas: f64 = [0, 2].iter().map(|&i| doc["details"][i]["igv"].as_f64().unwrap()).sum();
+        assert!((igv_lineas - doc["mtoIGV"].as_f64().unwrap()).abs() < 0.015);
+        assert_eq!(doc["mtoOperGratuitas"].as_f64(), Some(0.17));
+        assert_eq!(doc["mtoIGVGratuitas"].as_f64(), Some(0.0));
+        assert_eq!(doc["legends"][1]["code"], "1002");
+        // Sin regalos, el documento no lleva nada de esto.
+        let normal = armar_documento(&boleta(), &emisor(), "BM01", 7, "2026-10-08", "15:04:05", "");
+        assert!(normal.get("mtoOperGratuitas").is_none());
+        assert_eq!(normal["legends"].as_array().unwrap().len(), 1);
+    }
+
+    /// Una nota de crédito total no devuelve el regalo; una parcial no lo acepta.
+    #[test]
+    fn nota_de_credito_sin_regalos() {
+        let datos = DatosParaEmitir {
+            items: vec![
+                item("Cerveza", 1.0, 7.0, Afectacion::Gravado),
+                ItemFactura { regalo: true, ..item("Vaso", 1.0, 0.10, Afectacion::Gravado) },
+            ],
+            ..boleta()
+        };
+        let lineas = [(7.0, Afectacion::Gravado), (0.0, Afectacion::Gravado)];
+        let d = crate::logica::igv::desglosar(7.0, &lineas, 18.0);
+        let datos = DatosParaEmitir { subtotal: d.gravadas, igv: d.igv, total: d.total, ..datos };
+        let doc = armar_documento(&datos, &emisor(), "BM01", 973, "2026-12-16", "10:00:00", "");
+        let nota = crate::logica::notas_credito::armar_nota(&doc, "BN01", 1, "2026-12-16", "11:00:00", "01", "", &[]).unwrap();
+        assert_eq!(nota["details"].as_array().unwrap().len(), 1);
+        assert_eq!(nota["mtoImpVenta"].as_f64(), Some(7.0));
+        let parcial = [crate::logica::notas_credito::LineaNota { indice: 1, cantidad: 1.0 }];
+        assert!(crate::logica::notas_credito::armar_nota(&doc, "BN01", 2, "2026-12-16", "11:00:00", "07", "", &parcial).is_err());
+        let disp = crate::logica::notas_credito::lineas_disponibles(&doc, &[]);
+        assert_eq!(disp[1].disponible, 0.0);
     }
 
     /// Boleta gratuita: 2 panetones de S/ 29.50 regalados (código 13).
@@ -1121,7 +1224,7 @@ mod beta {
     }
 
     fn it(desc: &str, cant: f64, precio: f64, unidad: &str, af: Afectacion) -> ItemFactura {
-        ItemFactura { descripcion: desc.into(), cantidad: cant, precio_unitario: precio, unidad_medida: unidad.into(), afectacion: af }
+        ItemFactura { descripcion: desc.into(), cantidad: cant, precio_unitario: precio, unidad_medida: unidad.into(), afectacion: af, regalo: false }
     }
 
     #[tokio::test]

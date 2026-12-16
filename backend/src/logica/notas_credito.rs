@@ -85,6 +85,12 @@ pub fn cantidades_por_linea(nota: &Value) -> Vec<(usize, f64)> {
         .unwrap_or_default()
 }
 
+/// ¿Es una línea gratuita (regalo/bonificación)? Lleva valor referencial.
+/// No se acredita: el cliente no pagó nada por ella.
+fn es_gratuita(linea: &Value) -> bool {
+    linea.get("mtoValorGratuito").is_some_and(|v| !v.is_null())
+}
+
 /// Línea del original con una cantidad menor: mismos valores unitarios,
 /// importes recalculados como en el comprobante (valor = cantidad × valor
 /// unitario; IGV = cantidad × precio − valor).
@@ -127,7 +133,8 @@ pub fn armar_nota(
 
     let (detalles, gravadas, exoneradas, inafectas, igv) = if es_total(codigo_motivo) {
         (
-            detalles_originales.clone(),
+            // Sin los regalos: la nota devuelve lo cobrado.
+            detalles_originales.iter().filter(|l| !es_gratuita(l)).cloned().collect::<Vec<Value>>(),
             round2(num(&original["mtoOperGravadas"])),
             round2(num(&original["mtoOperExoneradas"])),
             round2(num(&original["mtoOperInafectas"])),
@@ -146,6 +153,12 @@ pub fn armar_nota(
                 .ok_or_else(|| format!("La línea {} no es del comprobante.", l.indice + 1))?;
             if vistas.contains(&l.indice) {
                 return Err("Una línea está repetida.".to_string());
+            }
+            if es_gratuita(original_linea) {
+                return Err(format!(
+                    "\"{}\" fue un regalo: no se acredita.",
+                    original_linea["descripcion"].as_str().unwrap_or("La línea")
+                ));
             }
             vistas.push(l.indice);
             let maximo = num(&original_linea["cantidad"]);
@@ -232,7 +245,8 @@ pub fn lineas_disponibles(original: &Value, notas_previas: &[Value]) -> Vec<Line
                 .enumerate()
                 .map(|(i, l)| {
                     let cantidad = num(&l["cantidad"]);
-                    let ya = acreditado.get(i).copied().unwrap_or(0.0);
+                    // Un regalo no tiene nada que acreditar.
+                    let ya = if es_gratuita(l) { cantidad } else { acreditado.get(i).copied().unwrap_or(0.0) };
                     LineaDisponible {
                         indice: i,
                         descripcion: l["descripcion"].as_str().unwrap_or("").to_string(),
@@ -255,9 +269,9 @@ mod pruebas {
 
     fn boleta() -> Value {
         let items = vec![
-            ItemFactura { descripcion: "Polo algodón talla M".into(), cantidad: 2.0, precio_unitario: 59.0, unidad_medida: "UNIDAD".into(), afectacion: Afectacion::Gravado },
-            ItemFactura { descripcion: "Medias pack x3".into(), cantidad: 1.0, precio_unitario: 35.40, unidad_medida: "UNIDAD".into(), afectacion: Afectacion::Gravado },
-            ItemFactura { descripcion: "Libro".into(), cantidad: 1.0, precio_unitario: 25.0, unidad_medida: "UNIDAD".into(), afectacion: Afectacion::Exonerado },
+            ItemFactura { descripcion: "Polo algodón talla M".into(), cantidad: 2.0, precio_unitario: 59.0, unidad_medida: "UNIDAD".into(), afectacion: Afectacion::Gravado, regalo: false },
+            ItemFactura { descripcion: "Medias pack x3".into(), cantidad: 1.0, precio_unitario: 35.40, unidad_medida: "UNIDAD".into(), afectacion: Afectacion::Gravado, regalo: false },
+            ItemFactura { descripcion: "Libro".into(), cantidad: 1.0, precio_unitario: 25.0, unidad_medida: "UNIDAD".into(), afectacion: Afectacion::Exonerado, regalo: false },
         ];
         let lineas: Vec<(f64, Afectacion)> = items.iter().map(|i| (i.cantidad * i.precio_unitario, i.afectacion)).collect();
         let d = crate::logica::igv::desglosar(178.40, &lineas, 18.0);

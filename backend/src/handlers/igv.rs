@@ -43,6 +43,11 @@ pub struct LineaVenta {
     /// Total de la línea con IGV incluido y descuentos aplicados.
     pub total: f64,
     pub afectacion: Afectacion,
+    /// Regalo dentro de una venta normal (vaso o bolsa gratis): la línea se
+    /// cobró en S/ 0 por descuento. Va al comprobante como bonificación, con
+    /// su precio de lista como valor referencial (`precio_unitario`), porque
+    /// SUNAT rechaza una línea gravada en 0 (error 3105).
+    pub regalo: bool,
 }
 
 /// Líneas y desglose de IGV de una venta.
@@ -114,12 +119,15 @@ pub async fn desglose_venta(conn: &libsql::Connection, venta_id: i64) -> Result<
         let cantidad: f64 = f.get(1).unwrap_or(0.0);
         let precio_lista: f64 = f.get(2).unwrap_or(0.0);
         let total_linea: f64 = f.get::<f64>(4).unwrap_or(cantidad * precio_lista);
+        // Regalo: descontada entera (cobrada en 0) y con precio de lista.
+        let regalo = !gratuita && cantidad > 0.0 && precio_lista > 0.0 && total_linea.abs() < 0.005;
         lineas.push(LineaVenta {
             descripcion: f.get(0).unwrap_or_default(),
             cantidad,
             // Sin descuento se manda el precio de lista tal cual (evita
             // decimales de más al dividir); con descuento, el realmente cobrado.
-            precio_unitario: if gratuita || cantidad <= 0.0 || (total_linea - cantidad * precio_lista).abs() < 0.0051 {
+            // Un regalo lleva el de lista: es su valor referencial.
+            precio_unitario: if gratuita || regalo || cantidad <= 0.0 || (total_linea - cantidad * precio_lista).abs() < 0.0051 {
                 precio_lista
             } else {
                 total_linea / cantidad
@@ -127,6 +135,7 @@ pub async fn desglose_venta(conn: &libsql::Connection, venta_id: i64) -> Result<
             unidad_medida: f.get(3).unwrap_or_default(),
             total: total_linea,
             afectacion: if hay_afectacion { Afectacion::desde(f.get::<String>(5).ok().as_deref()) } else { Afectacion::Gravado },
+            regalo,
         });
     }
 

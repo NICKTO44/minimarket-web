@@ -9,6 +9,9 @@ import GananciasPeriodo from './GananciasPeriodo';
 import MargenPlatos from './MargenPlatos';
 import VentasEditorial from './VentasEditorial';
 import VerComprobanteVenta from '../../components/VerComprobanteVenta';
+import { TIPO_XLSX } from '../../utils/hojas';
+import { descargarArchivo } from '../../utils/pdfTicket';
+import { libroReporteVentas } from '../../utils/reporteVentasExcel';
 
 // Nombres de la tabla "Ventas por método de pago" que piden aclaración.
 const NOMBRE_EN_REPORTE = {
@@ -57,7 +60,7 @@ function ayudaDelMetodo(metodo) {
 // Resumen); onFiltroUsado avisa que ya se aplicó, para no repetirlo.
 // costeo: restaurante con el módulo "Margen por plato" (solo administrador).
 // editoriales: módulo "Ficha del libro" (librería): pestaña de ventas por editorial.
-export default function Reportes({ ganancias = false, costeo = false, editoriales = false, onVerSinPrecio, metodoInicial = null, onFiltroUsado }) {
+export default function Reportes({ ganancias = false, costeo = false, editoriales = false, nombreNegocio = '', onVerSinPrecio, metodoInicial = null, onFiltroUsado }) {
   const [pestana, setPestana] = useState('VENTAS');
   const [fechaInicio, setFechaInicio] = useState(hoy());
   const [fechaFin, setFechaFin] = useState(hoy());
@@ -168,6 +171,24 @@ export default function Reportes({ ganancias = false, costeo = false, editoriale
   };
   const alternarVenta = (id) => setVentaAbierta((actual) => (actual === id ? null : id));
 
+  // Excel con lo que se ve en pantalla (mismas fechas y filtros).
+  const descargarExcel = () => {
+    const filtroTexto = [nombreFiltro, cajeroFiltro === 'TODOS' ? '' : cajeroFiltro].filter(Boolean).join(' · ');
+    const libro = libroReporteVentas({
+      negocio: nombreNegocio,
+      fechaInicio,
+      fechaFin,
+      estadisticas,
+      ventas: ventasVisibles,
+      productosVendidos,
+      metodoFiltro,
+      filtroTexto,
+      cobradoDe,
+    });
+    const rango = fechaInicio === fechaFin ? fechaInicio : `${fechaInicio}_al_${fechaFin}`;
+    descargarArchivo(libro, `Ventas-${rango}.xlsx`, { tipo: TIPO_XLSX });
+  };
+
   const aplicarRangoRapido = (dias, hasta = 0) => {
     setFechaInicio(hoyLima(-dias));
     setFechaFin(hoyLima(-hasta));
@@ -267,6 +288,9 @@ export default function Reportes({ ganancias = false, costeo = false, editoriale
           <label>Hasta</label>
           <input type="date" value={fechaFin} onChange={(e) => setFechaFin(e.target.value)} min={fechaInicio} max={hoy()} />
         </div>
+        <button type="button" className="rep-boton-excel" onClick={descargarExcel} disabled={cargando || !estadisticas}>
+          Descargar Excel
+        </button>
       </div>
 
       {mensaje && <p className="rep-mensaje">{mensaje.texto}</p>}

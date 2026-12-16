@@ -24,7 +24,7 @@ import { tituloPedido } from '../../utils/mesas';
 import { abreviaturaUnidad, etiquetaUnidad } from '../../utils/unidades';
 import { UNIDAD_PIE_TABLAR, formatoCantidad, formatoPrecio, leerCantidad, seVendeFraccionado, subtotalLinea } from '../../utils/medidas';
 import { aplicarDescuentos, textoDescuento } from '../../utils/descuentoVenta';
-import { conAutomaticos, conGratis } from '../../utils/cargosRapidos';
+import { conAutomaticos, conGratis, partirRegalos } from '../../utils/cargosRapidos';
 import EditorDescuento from '../../components/DescuentoVenta';
 import CalculadoraPieTablar from '../../components/CalculadoraPieTablar';
 import CantidadFraccionada from '../../components/CantidadFraccionada';
@@ -508,11 +508,10 @@ export default function POS({
         let conMayor = conPrecios;
         if (cargosRef.current.length) {
           if (conPrecios.length === 0) cargosQuitadosRef.current = new Set();
-          conMayor = conGratis(
-            conAutomaticos(conPrecios, cargosRef.current, productosRef.current, ahoraLima().slice(11, 16), cargosQuitadosRef.current),
-            cargosRef.current
-          );
+          conMayor = conAutomaticos(conPrecios, cargosRef.current, productosRef.current, ahoraLima().slice(11, 16), cargosQuitadosRef.current);
         }
+        // Regalos: los que eligió el vendedor en la línea o los del cargo.
+        conMayor = conGratis(conMayor, cargosRef.current);
         if (!descuentos) return conMayor;
         // Carrito vacío (venta cobrada o cancelada): se va el descuento al total.
         if (conMayor.length === 0) descTotalRef.current = null;
@@ -525,6 +524,13 @@ export default function POS({
     setDescTotalCrudo(desc);
     setCarrito((prev) => prev);
     setEditandoDescuento(null);
+  };
+  // Regalo (con "Cargos rápidos"): cuántas unidades de la línea van gratis,
+  // de 0 a la cantidad. Lo elige el vendedor en cada venta.
+  const fijarRegalo = (clave, n) => {
+    setCarrito((prev) =>
+      prev.map((i) => (claveDe(i) === clave ? { ...i, regaloElegido: Math.min(Math.max(0, n), i.cantidad) } : i))
+    );
   };
   const fijarDescuentoLinea = (clave, desc) => {
     setCarrito((prev) => prev.map((i) => (claveDe(i) === clave ? { ...i, descPropio: desc } : i)));
@@ -2071,16 +2077,20 @@ export default function POS({
         }
       }
       const cuerpoVenta = {
-        productos: carrito.filter((i) => !esFueraInventario(i)).map((i) => ({
-          id: i.id,
-          nombre: i.nombre,
-          precio: i.precio,
-          cantidad: i.cantidad,
-          descuentoMonto: i.descuentoMonto || 0,
-          detalle: i.detalle || null,
-          // Vendido en rollo, caja...: el servidor revisa su precio y su cantidad.
-          ...(i.presentacion ? { presentacion_id: i.presentacion.id } : {}),
-        })),
+        // Una línea con parte de regalo va partida: lo cobrado y lo regalado.
+        productos: partirRegalos(
+          carrito.filter((i) => !esFueraInventario(i)).map((i) => ({
+            id: i.id,
+            nombre: i.nombre,
+            precio: i.precio,
+            cantidad: i.cantidad,
+            descuentoMonto: i.descuentoMonto || 0,
+            detalle: i.detalle || null,
+            // Vendido en rollo, caja...: el servidor revisa su precio y su cantidad.
+            ...(i.presentacion ? { presentacion_id: i.presentacion.id } : {}),
+            ...(i.descPropio?.gratis > 0 && !esGratuita ? { regalo: Math.min(i.descPropio.gratis, i.cantidad) } : {}),
+          }))
+        ),
         total,
         // Al crédito el servidor ignora el método: el pago queda pendiente.
         // En una venta gratuita no se paga nada (el servidor la guarda en 0).
@@ -2250,7 +2260,7 @@ export default function POS({
           // Lo de afuera va al final del comprobante (para los montos en US$).
           ...(esFueraInventario(i) ? { fuera: true } : {}),
           // Solo las líneas con descuento (p. ej. de un paquete) lo muestran.
-          ...(i.descuentoMonto > 0 ? { descuento: i.descuentoMonto, motivoDescuento: i.paquete ? `Desc. ${i.paquete.nombre}` : i.descPropio?.gratis ? `${i.descPropio.gratis} gratis` : i.descPropio ? `Desc. ${textoDescuento(i.descPropio)}` : null } : {}),
+          ...(i.descuentoMonto > 0 ? { descuento: i.descuentoMonto, motivoDescuento: i.paquete ? `Desc. ${i.paquete.nombre}` : i.descPropio?.gratis ? `${i.descPropio.gratis} de regalo` : i.descPropio ? `Desc. ${textoDescuento(i.descPropio)}` : null } : {}),
           // Venta en tabla: código interno y precio sin IGV (de lo cobrado) en el ticket y la hoja.
           ...(ventaTabla
             ? {
@@ -3243,7 +3253,7 @@ export default function POS({
                     {item.paquete
                       ? `Paquete ${item.paquete.nombre}`
                       : item.descPropio?.gratis
-                        ? `${formatoCantidad(item.descPropio.gratis)} gratis`
+                        ? `${formatoCantidad(item.descPropio.gratis)} de regalo`
                       : item.descPropio
                         ? `Descuento ${textoDescuento(item.descPropio)}${item.descTotalParte > 0 ? ' + al total' : ''}`
                         : item.descTotalParte > 0 && item.descuentoMonto === item.descTotalParte
@@ -3252,6 +3262,34 @@ export default function POS({
                     · −S/ {item.descuentoMonto.toFixed(2)}
                   </span>
                 )}
+                {cargosRapidos &&
+                  !item.paquete &&
+                  !item.presentacion &&
+                  !esFueraInventario(item) &&
+                  !enCambio &&
+                  !esGratuita &&
+                  (!item.descPropio || item.descPropio.gratis) && (
+                    <span className="pos-regalo" role="group" aria-label={`Regalo de ${item.nombre}`}>
+                      🎁 Regalo
+                      <button
+                        type="button"
+                        aria-label="Uno menos de regalo"
+                        disabled={!(item.descPropio?.gratis > 0)}
+                        onClick={() => fijarRegalo(claveDe(item), (item.descPropio?.gratis || 0) - 1)}
+                      >
+                        −
+                      </button>
+                      <strong>{formatoCantidad(item.descPropio?.gratis || 0)}</strong>
+                      <button
+                        type="button"
+                        aria-label="Uno más de regalo"
+                        disabled={(item.descPropio?.gratis || 0) >= item.cantidad}
+                        onClick={() => fijarRegalo(claveDe(item), (item.descPropio?.gratis || 0) + 1)}
+                      >
+                        +
+                      </button>
+                    </span>
+                  )}
                 {descuentos && !item.paquete && !item.descPropio?.gratis && !enCambio && !cobrandoPedido && editandoDescuento !== claveDe(item) && (
                   <button type="button" className="pos-descuento-boton" onClick={() => setEditandoDescuento(claveDe(item))}>
                     🏷 {item.descPropio ? 'Cambiar descuento' : 'Descuento'}

@@ -100,6 +100,35 @@
   cursor: pointer;
 }
 
+/* Regalo de una línea (Cargos rápidos): − cantidad + */
+.pos-regalo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #15803d;
+}
+
+.pos-regalo button {
+  width: 24px;
+  height: 24px;
+  border: 1px solid #bbf7d0;
+  border-radius: 6px;
+  background: #f0fdf4;
+  color: #15803d;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.pos-regalo button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 .pos-descuento-total {
   margin-bottom: 4px;
 }

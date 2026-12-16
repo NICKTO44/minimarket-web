@@ -24,18 +24,26 @@ export function enHorario(cargo, hhmm) {
 const descGratis = (monto, n) => ({ tipo: 'S/', valor: monto, gratis: n });
 
 /**
- * Pone los gratis en cada línea suelta de un cargo con gratis por venta.
- * Las de presentación (un paquete de vasos) se cobran completas.
+ * Pone los gratis (regalos) en cada línea suelta: los que eligió el vendedor
+ * en la línea (`regaloElegido`) o, si no tocó nada, los del cargo con gratis
+ * por venta. Las de presentación (un paquete de vasos) se cobran completas.
+ * El servidor declara a SUNAT cada línea regalada como bonificación.
  */
 export function conGratis(lineas, cargos) {
-  if (!cargos?.length) return lineas;
-  const gratisDe = new Map(cargos.filter((c) => c.gratis_por_venta > 0).map((c) => [c.producto_id, c.gratis_por_venta]));
-  if (gratisDe.size === 0) return lineas;
+  const gratisDe = new Map((cargos || []).filter((c) => c.gratis_por_venta > 0).map((c) => [c.producto_id, c.gratis_por_venta]));
+  if (gratisDe.size === 0 && !lineas.some((l) => l.regaloElegido != null)) return lineas;
   let cambio = false;
   const nuevo = lineas.map((l) => {
-    const gratis = gratisDe.get(l.id);
-    if (!gratis || l.presentacion || l.paquete) return l;
-    const n = Math.min(l.cantidad, gratis);
+    if (l.presentacion || l.paquete) return l;
+    const gratis = l.regaloElegido ?? gratisDe.get(l.id);
+    if (gratis == null) return l;
+    const n = Math.min(l.cantidad, Math.max(0, gratis));
+    if (n === 0) {
+      // Sin regalo: se quita el de antes; otro descuento de la línea no se toca.
+      if (!l.descPropio?.gratis) return l;
+      cambio = true;
+      return { ...l, descPropio: null, descuentoMonto: l.descTotalParte || 0 };
+    }
     const monto = redondear2(n * l.precio);
     if (l.descPropio?.gratis === n && l.descPropio?.valor === monto) return l;
     cambio = true;
@@ -61,6 +69,26 @@ export function conAutomaticos(lineas, cargos, productos, hhmm, quitados) {
     .filter(Boolean)
     .map((p) => ({ ...p, cantidad: 1, descuentoMonto: 0, cargoAutomatico: true }));
   return extra.length ? [...lineas, ...extra] : lineas;
+}
+
+/**
+ * Líneas para el servidor: una línea con parte de regalo se manda partida
+ * en dos, lo cobrado y lo regalado (cobrado en 0). Así el comprobante lleva
+ * el regalo como bonificación aparte y lo demás a su precio normal.
+ * Una línea toda de regalo o sin regalo se manda igual.
+ */
+export function partirRegalos(productos) {
+  return productos.flatMap((p) => {
+    const n = p.regalo || 0;
+    const linea = { ...p };
+    delete linea.regalo;
+    if (!(n > 0) || !(n < linea.cantidad)) return [linea];
+    const montoRegalo = redondear2(n * linea.precio);
+    return [
+      { ...linea, cantidad: Math.round((linea.cantidad - n) * 1000) / 1000, descuentoMonto: Math.max(0, redondear2((linea.descuentoMonto || 0) - montoRegalo)) },
+      { ...linea, cantidad: n, descuentoMonto: montoRegalo },
+    ];
+  });
 }
 
 /** Texto corto del cargo para el botón y la configuración. */
