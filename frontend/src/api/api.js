@@ -440,6 +440,10 @@ export const api = {
   // "Completa los datos de tu negocio": solo nombre, RUC y dirección.
   datosNegocioGuardar: (data) => request('/configuracion/datos-negocio', { method: 'PUT', body: JSON.stringify(data) }),
   ordenProductos: () => request('/configuracion/orden-productos'),
+  // Número para pagos por Yape o Plin (sale en los WhatsApp con saldo).
+  numeroPagos: () => request('/configuracion/pagos'),
+  numeroPagosGuardar: (numero, titular) =>
+    request('/configuracion/pagos', { method: 'PUT', body: JSON.stringify({ numero, titular }) }),
   margenTicketGuardar: (mm) => request('/configuracion/margen-ticket', { method: 'PUT', body: JSON.stringify({ mm }) }),
   ordenProductosGuardar: (por_codigo) =>
     request('/configuracion/orden-productos', { method: 'PUT', body: JSON.stringify({ por_codigo }) }),

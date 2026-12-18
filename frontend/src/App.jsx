@@ -4,6 +4,7 @@ import { activarSinConexion, desactivarSinConexion } from './utils/sinConexion';
 import EstadoSinConexion from './components/EstadoSinConexion';
 import { aplicarTema, limpiarTema } from './utils/tema';
 import { aplicarMargenTicket } from './utils/papelTicket';
+import { aplicarNumeroPagos } from './utils/numeroPagos';
 import POS from './pages/POS/POS';
 import PosBloqueado from './components/PosBloqueado';
 import Caja from './pages/Caja/Caja';
@@ -466,6 +467,14 @@ function App() {
   useEffect(() => {
     if (typeof margenTicketNegocio === 'number') aplicarMargenTicket(margenTicketNegocio);
   }, [margenTicketNegocio]);
+
+  // Número para pagos por Yape o Plin (Configuración → Datos del negocio):
+  // se agrega a los WhatsApp con saldo por pagar (utils/numeroPagos.js).
+  const pagosNumero = configuracionTienda?.pagos_numero;
+  const pagosTitular = configuracionTienda?.pagos_titular;
+  useEffect(() => {
+    aplicarNumeroPagos(pagosNumero, pagosTitular);
+  }, [pagosNumero, pagosTitular]);
 
   // Título de la pestaña: "Monspeet POS" fuera de sesión y, dentro, el
   // nombre del negocio que inició sesión ("Bodega Juan · Monspeet POS"),

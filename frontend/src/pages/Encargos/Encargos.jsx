@@ -6,6 +6,7 @@ import { fechaCorta, hoyLima } from '../../utils/formato';
 import { formatoCantidad } from '../../utils/medidas';
 import { abreviaturaUnidad } from '../../utils/unidades';
 import { METODOS_DE_ABONO, nombreMetodo } from '../../utils/metodoPago';
+import { lineasPago, textoPago } from '../../utils/numeroPagos';
 import { enlaceWhatsapp } from '../../utils/vehiculos';
 import { imprimirTicket } from '../../utils/imprimirTicket';
 import { confirmar } from '../../utils/confirmar';
@@ -62,6 +63,7 @@ function mensajeLavanderia(encargo, tienda) {
         ? `La llevamos a ${encargo.direccion_entrega || 'tu dirección'}.`
         : 'Ya puedes pasar a recogerla.',
       encargo.saldo > 0 ? `Saldo por pagar: ${soles(encargo.saldo)}` : 'Ya está todo pagado ✅',
+      ...lineasPago(encargo.saldo > 0),
       '',
       '¡Gracias por tu preferencia!',
     ].join('\n');
@@ -87,6 +89,7 @@ function mensajeLavanderia(encargo, tienda) {
     '',
     entrega,
     'Te avisamos por aquí cuando esté lista. ¡Gracias!',
+    ...lineasPago(encargo.saldo > 0),
   ].join('\n');
 }
 const numeroDe = (texto) => Number(String(texto ?? '').replace(',', '.'));
@@ -834,12 +837,12 @@ function DetalleEncargo({ t, encargo, nombreTienda, onCambio, onCerrar, onEditar
   const pagado = redondear2(encargo.adelantado - encargo.devuelto);
   const mensajeListo = `Hola ${encargo.cliente_nombre.split(' ')[0]}, ${t.tuPedido(encargo.numero)} de ${nombreTienda || t.negocio} ${t.yaListo}${
     encargo.entrega === 'DELIVERY' ? ' y sale en camino' : ' para recoger'
-  }.${encargo.saldo > 0 ? ` Saldo por pagar: ${soles(encargo.saldo)}.` : ''} ¡Gracias!`;
+  }.${encargo.saldo > 0 ? ` Saldo por pagar: ${soles(encargo.saldo)}.` : ''} ¡Gracias!${textoPago(encargo.saldo > 0)}`;
   const mensajeRecordatorio = `Hola ${encargo.cliente_nombre.split(' ')[0]}, te recordamos ${t.tuPedido(encargo.numero)} de ${
     nombreTienda || t.negocio
   } para el ${fechaCorta(encargo.fecha_entrega)}${encargo.hora_entrega ? ` a las ${encargo.hora_entrega}` : ''}.${
     encargo.saldo > 0 ? ` Saldo por pagar: ${soles(encargo.saldo)}.` : ''
-  }`;
+  }${textoPago(encargo.saldo > 0)}`;
   const whatsapp = enlaceWhatsapp(
     encargo.cliente_telefono,
     t.whatsappDetallado

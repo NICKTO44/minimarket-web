@@ -5,6 +5,7 @@ import { api } from '../../api/api';
 import { METODOS_DE_ABONO, nombreMetodo } from '../../utils/metodoPago';
 import { formatoCantidad } from '../../utils/medidas';
 import { fechaCorta, hoyLima } from '../../utils/formato';
+import { lineasPago } from '../../utils/numeroPagos';
 import { enlaceWhatsapp } from '../../utils/vehiculos';
 import { imprimirTicket } from '../../utils/imprimirTicket';
 
@@ -49,6 +50,7 @@ function mensajeEstado(estado, nombreTienda, rango) {
     `Total: ${soles(estado.total)}`,
     ...(estado.pagado > 0 ? [`Pagado: ${soles(estado.pagado)}`] : []),
     `*Total por pagar: ${soles(estado.saldo_total)}*`,
+    ...lineasPago(estado.saldo_total > 0),
     '',
     '¡Gracias por tu preferencia!',
   ].join('\n');

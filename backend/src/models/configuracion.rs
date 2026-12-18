@@ -42,6 +42,11 @@ pub struct ConfiguracionTienda {
     /// Margen extra a la izquierda del ticket impreso, en mm (migración
     /// 0076). 0 = como siempre.
     pub ticket_margen_izq: f64,
+    /// Número para pagos por Yape o Plin (migración 0079), 9 dígitos sin
+    /// espacios. None = no se agrega a los WhatsApp.
+    pub pagos_numero: Option<String>,
+    /// A nombre de quién está ese Yape o Plin (opcional).
+    pub pagos_titular: Option<String>,
 }
 
 /// La dirección con "DEPARTAMENTO - PROVINCIA - DISTRITO" (como la Ficha

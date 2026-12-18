@@ -55,7 +55,13 @@ pub async fn obtener_configuracion(
             direccion_completa: None,
             plan: state.tiendas.plan(claims.tienda_id).await,
             ticket_margen_izq: margen_ticket(&conn).await,
+            pagos_numero: None,
+            pagos_titular: None,
             };
+            // Número para pagos por Yape o Plin (migración 0079), sin fallar.
+            let pagos = numero_pagos(&conn).await;
+            config.pagos_numero = pagos.numero;
+            config.pagos_titular = pagos.titular;
             // Datos de la emisión directa (migración 0020). Aparte y sin
             // fallar: una base sin esas columnas devuelve lo de siempre.
             if let Ok(mut filas) = conn
@@ -636,6 +642,107 @@ pub async fn guardar_margen_ticket(
             )
         })?;
     Ok(Json(MargenTicket { mm }))
+}
+
+// ---------------------------------------------------------------------------
+// Número para pagos por Yape o Plin (migración 0079)
+// ---------------------------------------------------------------------------
+
+/// Largo máximo del nombre del titular del Yape o Plin.
+pub const TITULAR_PAGOS_MAX: usize = 60;
+
+#[derive(Debug, Default, serde::Serialize, serde::Deserialize, PartialEq)]
+pub struct NumeroPagos {
+    pub numero: Option<String>,
+    pub titular: Option<String>,
+}
+
+/// Deja el número como lo pega el cliente en Yape o Plin: 9 dígitos, sin
+/// espacios ni +51. Vacío = sin número. Otro largo = error.
+pub fn normalizar_numero_pagos(texto: &str) -> Result<Option<String>, String> {
+    let mut digitos: String = texto.chars().filter(|c| c.is_ascii_digit()).collect();
+    if digitos.is_empty() {
+        return Ok(None);
+    }
+    if digitos.len() == 11 && digitos.starts_with("51") {
+        digitos = digitos[2..].to_string();
+    }
+    if digitos.len() != 9 || !digitos.starts_with('9') {
+        return Err("El número para Yape o Plin debe ser un celular de 9 dígitos que empiece con 9.".into());
+    }
+    Ok(Some(digitos))
+}
+
+/// El número y el titular guardados. Una base sin las columnas (antes de la
+/// 0079) o sin datos: ninguno.
+pub async fn numero_pagos(conn: &libsql::Connection) -> NumeroPagos {
+    match conn.query("SELECT pagos_numero, pagos_titular FROM configuracion_tienda LIMIT 1", ()).await {
+        Ok(mut filas) => match filas.next().await {
+            Ok(Some(f)) => NumeroPagos {
+                numero: f.get::<String>(0).ok().filter(|s| !s.trim().is_empty()),
+                titular: f.get::<String>(1).ok().filter(|s| !s.trim().is_empty()),
+            },
+            _ => NumeroPagos::default(),
+        },
+        Err(_) => NumeroPagos::default(),
+    }
+}
+
+/// GET /configuracion/pagos
+pub async fn obtener_numero_pagos(Extension(tenant): Extension<Arc<TenantDb>>) -> Result<Json<NumeroPagos>, StatusCode> {
+    let conn = tenant.0.connect().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    Ok(Json(numero_pagos(&conn).await))
+}
+
+/// PUT /configuracion/pagos — solo el administrador. Número vacío = se
+/// quita de los mensajes (y el titular con él).
+pub async fn guardar_numero_pagos(
+    Extension(tenant): Extension<Arc<TenantDb>>,
+    Extension(claims): Extension<Claims>,
+    Json(datos): Json<NumeroPagos>,
+) -> Result<Json<NumeroPagos>, (StatusCode, String)> {
+    exigir_solo_admin(&claims)?;
+    let numero = normalizar_numero_pagos(datos.numero.as_deref().unwrap_or("")).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    let titular = datos
+        .titular
+        .as_deref()
+        .map(|t| t.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|t| !t.is_empty() && numero.is_some());
+    if titular.as_ref().is_some_and(|t| t.chars().count() > TITULAR_PAGOS_MAX) {
+        return Err((StatusCode::BAD_REQUEST, format!("El nombre puede tener hasta {} caracteres.", TITULAR_PAGOS_MAX)));
+    }
+    let conn = tenant
+        .0
+        .connect()
+        .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "No se pudo conectar a la base.".to_string()))?;
+    conn.execute(
+        "UPDATE configuracion_tienda SET pagos_numero = ?1, pagos_titular = ?2",
+        libsql::params![numero.clone(), titular.clone()],
+    )
+    .await
+    .map_err(|_| {
+        (
+            StatusCode::CONFLICT,
+            "Aún no se puede guardar: el sistema se está actualizando. Intenta en un minuto.".to_string(),
+        )
+    })?;
+    Ok(Json(NumeroPagos { numero, titular }))
+}
+
+#[cfg(test)]
+mod pruebas_numero_pagos {
+    use super::normalizar_numero_pagos;
+
+    #[test]
+    fn numero_de_nueve_digitos_sin_espacios() {
+        assert_eq!(normalizar_numero_pagos("919 059 247"), Ok(Some("919059247".into())));
+        assert_eq!(normalizar_numero_pagos("+51 919-059-247"), Ok(Some("919059247".into())));
+        assert_eq!(normalizar_numero_pagos("51919059247"), Ok(Some("919059247".into())));
+        assert_eq!(normalizar_numero_pagos("  "), Ok(None));
+        assert!(normalizar_numero_pagos("84 123456").is_err());
+        assert!(normalizar_numero_pagos("819059247").is_err());
+        assert!(normalizar_numero_pagos("9190592471").is_err());
+    }
 }
 
 #[cfg(test)]

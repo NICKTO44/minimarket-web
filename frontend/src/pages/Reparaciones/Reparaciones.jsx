@@ -23,6 +23,7 @@ import { api, API_URL } from '../../api/api';
 import { fechaCorta, hoyLima } from '../../utils/formato';
 import { formatoCantidad } from '../../utils/medidas';
 import { METODOS_DE_ABONO, nombreMetodo } from '../../utils/metodoPago';
+import { lineasPago } from '../../utils/numeroPagos';
 import { enlaceWhatsapp } from '../../utils/vehiculos';
 import { imprimirTicket } from '../../utils/imprimirTicket';
 import { confirmar } from '../../utils/confirmar';
@@ -115,7 +116,8 @@ function mensajeWhatsapp(r, tienda) {
       '',
       'Ya puedes pasar a recogerlo.',
       r.saldo > 0 ? `Saldo por pagar: ${soles(r.saldo)}` : 'Ya está todo pagado ✅',
-      ...(garantia ? [garantia] : []),
+      ...lineasPago(r.saldo > 0),
+      ...(garantia ? ['', garantia] : []),
       '',
       '¡Gracias por tu confianza!',
     ].join('\n');
@@ -127,6 +129,7 @@ function mensajeWhatsapp(r, tienda) {
       '',
       r.total > 0 ? `Revisión: ${soles(r.total)}${r.saldo < r.total ? ` (saldo ${soles(r.saldo)})` : ''}` : 'No hay nada que pagar.',
       'Puedes pasar a recogerlo cuando gustes.',
+      ...lineasPago(r.saldo > 0),
     ].join('\n');
   }
   if (r.etapa === 'EN_REPARACION') {
