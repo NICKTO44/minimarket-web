@@ -934,6 +934,7 @@ function App() {
             fichaRepuesto={negocio.modulos.includes(MODULO_FICHA_REPUESTO)}
             compatibilidad={negocio.modulos.includes(MODULO_COMPATIBILIDAD)}
             tresPrecios={negocio.modulos.includes(MODULO_TRES_PRECIOS)}
+            equivalentes={negocio.modulos.includes(MODULO_EQUIVALENTES)}
           />
         )}
         {pantallaVisible === 'CODIGOS_BARRAS' && (

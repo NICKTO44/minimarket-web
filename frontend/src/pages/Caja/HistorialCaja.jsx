@@ -226,6 +226,7 @@ export default function HistorialCaja() {
                 <th data-metodo="PLIN">Plin</th>
                 {hayJunto && <th>Yape/Plin</th>}
                 {hayOtros && <th>Tarjeta / Transf.</th>}
+                <th>Entregó</th>
                 <th>Diferencia</th>
                 <th>Estado</th>
                 <th></th>
@@ -256,6 +257,21 @@ export default function HistorialCaja() {
                   <td data-metodo="PLIN">{soles(plinDe(c))}</td>
                   {hayJunto && <td>{soles(juntoDe(c))}</td>}
                   {hayOtros && <td>{soles(otrosDe(c))}</td>}
+                  {/* Efectivo que la cajera contó y entregó al cerrar; debajo, sin el monto inicial. */}
+                  <td>
+                    {c.monto_contado !== null && c.monto_contado !== undefined ? (
+                      <>
+                        <strong>{soles(c.monto_contado)}</strong>
+                        {c.monto_inicial > 0 && (
+                          <span className="hcaja-entrego-sin-inicial">
+                            {soles(c.monto_contado - c.monto_inicial)} sin el inicial
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      <span className="hcaja-diferencia hcaja-diferencia-sin-cerrar">—</span>
+                    )}
+                  </td>
                   <td>
                     {c.diferencia !== null && c.diferencia !== undefined ? (
                       <span className={`hcaja-diferencia hcaja-diferencia-${estadoDiferencia(c.diferencia)}`}>

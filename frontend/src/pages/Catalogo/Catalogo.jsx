@@ -12,6 +12,7 @@ import {
   textoCompatibilidad,
 } from '../../utils/repuestos';
 import { usePreciosVenta } from '../../utils/tresPrecios';
+import { codigosEquivalentes, textoCodigosEquivalentes, useEquivalentes } from '../../utils/equivalentes';
 import { formatoCantidad, formatoPrecio } from '../../utils/medidas';
 import { abreviaturaUnidad } from '../../utils/unidades';
 import '../../components/PantallaModulo.css';
@@ -96,7 +97,7 @@ function Foto({ producto, foto2 }) {
   );
 }
 
-function Tarjeta({ p, ficha, compat, precios, foto2 }) {
+function Tarjeta({ p, ficha, compat, precios, foto2, equivalentes }) {
   const sinStock = p.controla_stock !== false && Number(p.stock) <= 0;
   // Aplicación: la que viene en el producto (Excel de repuestos) o, si no,
   // los vehículos de su compatibilidad.
@@ -112,6 +113,11 @@ function Tarjeta({ p, ficha, compat, precios, foto2 }) {
         </p>
         {ficha?.medida && <p className="cat-medida">📏 {ficha.medida}</p>}
         {aplicacion && <p className="cat-aplicacion">{aplicacion}</p>}
+        {equivalentes?.length > 0 && (
+          <p className="cat-equivalentes" title={equivalentes.join(', ')}>
+            🔁 Equiv.: {textoCodigosEquivalentes(equivalentes)}
+          </p>
+        )}
         {/* Los precios juntos y del mismo tamaño, cada uno con su color. */}
         <div className="cat-precios">
           {precios && (precios.precio_2 || precios.precio_3) ? (
@@ -154,12 +160,15 @@ function Tarjeta({ p, ficha, compat, precios, foto2 }) {
   );
 }
 
-export default function Catalogo({ fichaRepuesto, compatibilidad, tresPrecios }) {
+export default function Catalogo({ fichaRepuesto, compatibilidad, tresPrecios, equivalentes = false }) {
   const [productos, setProductos] = useState(() => deMemoria('productos', null));
   const [categorias, setCategorias] = useState(() => deMemoria('categorias', []));
   const [repuestos, setRepuestos] = useState(() => deMemoria('repuestos', new Map()));
   const [compatibilidades, setCompatibilidades] = useState(() => deMemoria('compatibilidades', new Map()));
   const { mapa: preciosExtra } = usePreciosVenta(tresPrecios);
+  // Módulo "Equivalentes": los códigos internos de los equivalentes de cada producto.
+  const [gruposEquivalentes] = useEquivalentes(equivalentes);
+  const productoPorId = useMemo(() => new Map((productos || []).map((x) => [x.id, x])), [productos]);
   // producto_id -> url de su foto 2 (el Catálogo solo se ve con su módulo).
   const [fotos2, setFotos2] = useState(() => deMemoria('fotos2', new Map()));
   const [error, setError] = useState('');
@@ -364,6 +373,7 @@ export default function Catalogo({ fichaRepuesto, compatibilidad, tresPrecios })
               compat={compatibilidades.get(p.id)}
               precios={tresPrecios ? preciosExtra.get(p.id) : null}
               foto2={fotos2.get(p.id)}
+              equivalentes={equivalentes ? codigosEquivalentes(p.id, gruposEquivalentes, productoPorId) : null}
             />
           ))}
         </div>

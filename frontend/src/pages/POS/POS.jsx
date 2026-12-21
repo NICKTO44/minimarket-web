@@ -463,6 +463,8 @@ export default function POS({
       })
       .catch(() => {});
   }, [cargosRapidos]);
+  // Productos que son cargos rápidos (vaso, bolsa...): solo ellos llevan "🎁 Regalo".
+  const idsCargos = useMemo(() => new Set(cargos.map((c) => c.producto_id)), [cargos]);
   const productoPorId = useMemo(() => new Map(productos.map((p) => [p.id, p])), [productos]);
   const [imagenesFallidas, setImagenesFallidas] = useState(() => new Set());
   const [busqueda, setBusqueda] = useState('');
@@ -3263,6 +3265,7 @@ export default function POS({
                   </span>
                 )}
                 {cargosRapidos &&
+                  idsCargos.has(item.id) &&
                   !item.paquete &&
                   !item.presentacion &&
                   !esFueraInventario(item) &&

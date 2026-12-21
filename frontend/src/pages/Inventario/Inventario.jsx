@@ -40,7 +40,7 @@ import { useFormPreciosVenta } from '../../utils/tresPrecios';
 import FichaLibro from './FichaLibro';
 import EquivalentesCampo from './EquivalentesCampo';
 import { anchosRepuestos, columnasExtra, filaRepuesto, titulosRepuestos } from '../../utils/excelRepuestos';
-import { equivalentesElegidos, useFormEquivalentes } from '../../utils/equivalentes';
+import { codigosEquivalentes, equivalentesElegidos, textoCodigosEquivalentes, useFormEquivalentes } from '../../utils/equivalentes';
 import { resumenLibro, textoLibro, useFormLibro, valoresDe } from '../../utils/libros';
 import { coincidenTodas, palabrasDeBusqueda } from '../../utils/repuestos';
 import {
@@ -379,6 +379,9 @@ export default function Inventario({
   );
 
   // Con tallas y colores, las tallas de un modelo van en una sola fila.
+  // Equivalentes: producto por id, para mostrar sus códigos en la lista.
+  const productoPorId = useMemo(() => new Map(productos.map((x) => [x.id, x])), [productos]);
+
   const filasTabla = useMemo(
     () => (variantes && !verDesactivados ? agruparPorModelo(productosFiltrados) : productosFiltrados),
     [variantes, verDesactivados, productosFiltrados]
@@ -1276,7 +1279,7 @@ export default function Inventario({
                       {!fichaRepuesto && compatibilidad && p.descripcion && (
                         <span className="inv-descripcion-producto">{p.descripcion}</span>
                       )}
-                      {/* Solo un aviso pequeño: el detalle se ve al editar el producto. */}
+                      {/* Los códigos internos de sus equivalentes; el nombre, al pasar el mouse. */}
                       {equivalentes && eqv.mapa.has(p.id) && (
                         <span
                           className="inv-tiene-equivalentes"
@@ -1284,7 +1287,7 @@ export default function Inventario({
                             .map(({ producto: e }) => `${e.codigo} · ${e.nombre}`)
                             .join('\n')}
                         >
-                          🔁 {eqv.mapa.get(p.id).length} equivalente{eqv.mapa.get(p.id).length === 1 ? '' : 's'}
+                          🔁 Equiv.: {textoCodigosEquivalentes(codigosEquivalentes(p.id, eqv.mapa, productoPorId))}
                         </span>
                       )}
                       {fichaLibro && libro.mapa.has(p.id) && (

@@ -36,6 +36,25 @@ export function equivalentesElegidos(id, mapa, productos, disponible = (p) => (p
 }
 
 /**
+ * Los códigos internos de los equivalentes de un producto, ordenados
+ * (22172, 22180...). Para mostrarlos en Productos y en el Catálogo.
+ * `porId`: Map producto_id -> producto.
+ */
+export function codigosEquivalentes(id, mapa, porId) {
+  return (mapa.get(id) || [])
+    .map((x) => porId.get(x)?.codigo)
+    .filter((c) => c != null && String(c).trim() !== '')
+    .map(String)
+    .sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));
+}
+
+/** Los códigos en una línea: los primeros `maximo` y "+N" si hay más. */
+export function textoCodigosEquivalentes(codigos, maximo = 6) {
+  if (codigos.length <= maximo) return codigos.join(' · ');
+  return `${codigos.slice(0, maximo).join(' · ')} +${codigos.length - maximo}`;
+}
+
+/**
  * Busca productos para agregarlos como equivalentes: por nombre, código,
  * aplicación, marca o n.° de parte, en cualquier orden ("sail", "trapecio
  * aveo", "716CV01B200"). `excluir`: ids que no se muestran.
