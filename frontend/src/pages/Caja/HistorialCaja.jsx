@@ -213,7 +213,7 @@ export default function HistorialCaja() {
         <p className="hcaja-cargando">Cargando...</p>
       ) : (
         <div className="hcaja-tabla-wrapper">
-          <table className="hcaja-tabla">
+          <table className="hcaja-tabla hcaja-tabla-turnos">
             <thead>
               <tr>
                 <th>Apertura</th>
@@ -249,7 +249,7 @@ export default function HistorialCaja() {
                       <span className="hcaja-hora">En turno</span>
                     )}
                   </td>
-                  <td>{c.usuario_nombre}</td>
+                  <td className="hcaja-col-cajero">{c.usuario_nombre}</td>
                   <td>S/ {c.monto_inicial.toFixed(2)}</td>
                   <td>S/ {c.total_ventas.toFixed(2)} <span className="hcaja-transacciones">({c.numero_transacciones})</span></td>
                   <td data-metodo="EFECTIVO">{soles(efectivoDe(c))}</td>

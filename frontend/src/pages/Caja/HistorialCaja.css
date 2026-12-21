@@ -132,6 +132,32 @@
   white-space: nowrap;
 }
 
+/* Turnos: muchas columnas; más juntas y los títulos y el nombre en dos
+   líneas para que entre sin deslizar en una laptop. */
+.hcaja-tabla-turnos th,
+.hcaja-tabla-turnos td {
+  padding: 10px 8px;
+}
+
+.hcaja-tabla-turnos th:first-child,
+.hcaja-tabla-turnos td:first-child {
+  padding-left: 14px;
+}
+
+.hcaja-tabla-turnos th {
+  white-space: normal;
+}
+
+.hcaja-tabla-turnos .hcaja-col-cajero {
+  white-space: normal;
+  min-width: 110px;
+}
+
+.hcaja-tabla-turnos .hcaja-entrego-sin-inicial {
+  white-space: normal;
+  line-height: 1.25;
+}
+
 .hcaja-tabla tr:last-child td {
   border-bottom: none;
 }
