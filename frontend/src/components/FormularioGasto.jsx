@@ -14,7 +14,7 @@ import './FormularioGasto.css';
  */
 // sinConexion: módulo "Venta sin conexión". Sin internet, un gasto de caja
 // queda guardado en el equipo y se registra al volver la conexión.
-export default function FormularioGasto({ soloCaja = false, sinConexion = false, efectivoCaja, onGuardado, onCerrar }) {
+export default function FormularioGasto({ soloCaja = false, sinConexion = false, efectivoCaja, ocultarMontos = false, onGuardado, onCerrar }) {
   const [categorias, setCategorias] = useState(null);
   // Efectivo que hay en la caja abierta (null = no hay caja abierta). La
   // Caja lo pasa ya calculado; desde Gastos se consulta.
@@ -198,8 +198,12 @@ export default function FormularioGasto({ soloCaja = false, sinConexion = false,
               {disponible == null
                 ? 'No hay una caja abierta: elige otra forma de pago o abre la caja.'
                 : faltaEfectivo && monto >= 0.01
-                  ? `En la caja solo hay S/ ${disponible.toFixed(2)} en efectivo. Si lo pagaste con plata de otro lado o por Yape/Plin, elige esa forma de pago.`
-                  : `En la caja hay S/ ${disponible.toFixed(2)} en efectivo. Se descuenta del efectivo esperado al cerrar; su fecha es la de hoy.`}
+                  ? ocultarMontos
+                    ? 'En la caja no hay tanto efectivo. Si lo pagaste con plata de otro lado o por Yape/Plin, elige esa forma de pago.'
+                    : `En la caja solo hay S/ ${disponible.toFixed(2)} en efectivo. Si lo pagaste con plata de otro lado o por Yape/Plin, elige esa forma de pago.`
+                  : ocultarMontos
+                    ? 'Se descuenta del efectivo de la caja; su fecha es la de hoy.'
+                    : `En la caja hay S/ ${disponible.toFixed(2)} en efectivo. Se descuenta del efectivo esperado al cerrar; su fecha es la de hoy.`}
             </p>
           )}
 

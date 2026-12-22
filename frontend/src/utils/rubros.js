@@ -84,6 +84,8 @@ export const MODULO_COMPRA_PESO = 'COMPRA_PESO';
 export const MODULO_COMPRA_EXCEL = 'COMPRA_EXCEL';
 // Al revés: si está en la lista, en efectivo NO se pide "con cuánto paga".
 export const MODULO_SIN_VUELTO = 'SIN_VUELTO';
+// Cierre a ciegas: el cajero no ve montos de la caja; solo cuenta y cierra.
+export const MODULO_CIERRE_A_CIEGAS = 'CIERRE_A_CIEGAS';
 // Créditos: lo que debe cada cliente y su estado de cuenta para cobrarle todo junto.
 export const MODULO_CREDITOS_POR_CLIENTE = 'CREDITOS_POR_CLIENTE';
 // Descuento en la venta: en % o en soles, a un producto o al total.
@@ -138,7 +140,7 @@ export function alternarConDependencias(modulos, valor) {
   return necesita && !nuevos.includes(necesita) ? [...nuevos, necesita] : nuevos;
 }
 // Módulos que no dependen del rubro: al cambiar de rubro se conservan.
-export const MODULOS_SIN_RUBRO = [MODULO_GANANCIAS, MODULO_PRECIO_VENTA, MODULO_VENTA_SIN_CONEXION, MODULO_COMPROBANTE_CLASICO, MODULO_LOGO_TICKET, MODULO_IMPRESION_DIRECTA, MODULO_CATALOGO, MODULO_VARIAS_CAJAS, MODULO_INGRESO_RAPIDO, MODULO_COMPRA_PESO, MODULO_COMPRA_EXCEL, MODULO_SIN_VUELTO, MODULO_CREDITOS_POR_CLIENTE, MODULO_DESCUENTO_VENTA, MODULO_CODIGOS_BARRAS, MODULO_AJUSTES_KARDEX, MODULO_MAYOR_ELEGIBLE, MODULO_CARGOS_RAPIDOS, MODULO_AVISOS_PAGO, MODULO_DOLARES, MODULO_ALTO_CONTRASTE, MODULO_VENTA_GRATUITA];
+export const MODULOS_SIN_RUBRO = [MODULO_GANANCIAS, MODULO_PRECIO_VENTA, MODULO_VENTA_SIN_CONEXION, MODULO_COMPROBANTE_CLASICO, MODULO_LOGO_TICKET, MODULO_IMPRESION_DIRECTA, MODULO_CATALOGO, MODULO_VARIAS_CAJAS, MODULO_INGRESO_RAPIDO, MODULO_COMPRA_PESO, MODULO_COMPRA_EXCEL, MODULO_SIN_VUELTO, MODULO_CIERRE_A_CIEGAS, MODULO_CREDITOS_POR_CLIENTE, MODULO_DESCUENTO_VENTA, MODULO_CODIGOS_BARRAS, MODULO_AJUSTES_KARDEX, MODULO_MAYOR_ELEGIBLE, MODULO_CARGOS_RAPIDOS, MODULO_AVISOS_PAGO, MODULO_DOLARES, MODULO_ALTO_CONTRASTE, MODULO_VENTA_GRATUITA];
 
 // Módulos que ya existen (los nuevos se agregan aquí cuando estén listos).
 export const MODULOS = [
@@ -404,6 +406,12 @@ export const MODULOS = [
     label: 'Pedir con cuánto paga (vuelto)',
     descripcion:
       'Al cobrar en efectivo, se escribe con cuánto paga el cliente y el sistema calcula el vuelto. Si lo apagas, el cobro en efectivo es directo por el total, sin escribir nada (útil si a tu personal se le complica).',
+  },
+  {
+    valor: MODULO_CIERRE_A_CIEGAS,
+    label: 'Cierre de caja a ciegas',
+    descripcion:
+      'El cajero no ve cuánto vendió ni cuánto debe haber en la caja: al cerrar solo cuenta el efectivo, escribe cuánto tiene y cierra. El administrador ve lo que entregó y la diferencia en el Historial de caja. El administrador ve su propia caja como siempre.',
   },
   {
     valor: MODULO_CARGOS_RAPIDOS,

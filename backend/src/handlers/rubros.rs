@@ -183,6 +183,10 @@ pub const MODULO_COMPRA_EXCEL: &str = "COMPRA_EXCEL";
 /// total exacto). En Configuración se muestra como "Pedir con cuánto paga"
 /// encendido para todos; solo se guarda cuando el negocio lo apaga.
 pub const MODULO_SIN_VUELTO: &str = "SIN_VUELTO";
+/// Cierre a ciegas: el cajero (no administrador) no ve ventas, efectivo
+/// esperado ni diferencia; solo cuenta, escribe lo que hay y cierra. El
+/// administrador ve el cuadre en el Historial de caja. Solo pantalla.
+pub const MODULO_CIERRE_A_CIEGAS: &str = "CIERRE_A_CIEGAS";
 /// Créditos por cliente: pestaña con lo que debe cada cliente (sumando sus
 /// boletas) y su estado de cuenta para cobrarle todo junto. Necesita CREDITO.
 /// Viene encendido en Lavandería; cualquier rubro lo puede encender.
@@ -285,6 +289,7 @@ const MODULOS: &[&str] = &[
     MODULO_COMPRA_PESO,
     MODULO_COMPRA_EXCEL,
     MODULO_SIN_VUELTO,
+    MODULO_CIERRE_A_CIEGAS,
     MODULO_CREDITOS_POR_CLIENTE,
     MODULO_DESCUENTO_VENTA,
     MODULO_CODIGOS_BARRAS,

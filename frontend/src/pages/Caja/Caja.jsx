@@ -100,7 +100,9 @@ function OtrasCajas({ cajas, usuario, onCerrada }) {
 // variasCajas: módulo "Varias cajas" (cada vendedor abre la suya; el
 // administrador ve además las de los demás).
 // dolares: módulo "Dólares" (con caja en dólares, su tarjeta aparece aquí).
-export default function Caja({ usuario, sinConexion = false, variasCajas = false, esAdmin = false, dolares = false }) {
+// ciego (módulo "Cierre a ciegas", solo para quien no es administrador): no
+// se muestran ventas, efectivo esperado ni diferencia; solo se cuenta y se cierra.
+export default function Caja({ usuario, sinConexion = false, variasCajas = false, esAdmin = false, dolares = false, ciego = false }) {
   const [caja, setCaja] = useState(null);
   const [cargando, setCargando] = useState(true);
   const [montoInicial, setMontoInicial] = useState('');
@@ -270,6 +272,24 @@ export default function Caja({ usuario, sinConexion = false, variasCajas = false
     );
   }
 
+  if (resumenCierre && ciego) {
+    return (
+      <div className="caja-layout">
+        <div className="caja-card caja-resumen-cierre">
+          <h2>Caja cerrada</h2>
+          <div className="caja-resumen-fila caja-resumen-total">
+            <span>Efectivo entregado</span>
+            <strong>S/ {resumenCierre.montoContado.toFixed(2)}</strong>
+          </div>
+          <p className="caja-subtitulo">El administrador revisa el cuadre de la caja.</p>
+          <button className="caja-boton-primario" onClick={() => setResumenCierre(null)}>
+            Abrir nueva caja
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (resumenCierre) {
     const estadoDif =
       Math.abs(resumenCierre.diferencia) < 0.01
@@ -378,6 +398,12 @@ export default function Caja({ usuario, sinConexion = false, variasCajas = false
           <p className="caja-mensaje caja-mensaje-error">Abierta sin internet: se registrará al volver la conexión.</p>
         )}
 
+        {ciego ? (
+          <p className="caja-subtitulo">
+            Cierre a ciegas: al terminar, cuenta el efectivo de la caja y escribe cuánto hay abajo.
+          </p>
+        ) : (
+          <>
         <div className="caja-seccion-titulo">Ventas por método de pago</div>
         {ventasDeCajaPorMetodo(caja).map((m) => (
           <div key={m.clave} className="caja-resumen-fila" data-metodo={m.clave}>
@@ -433,6 +459,8 @@ export default function Caja({ usuario, sinConexion = false, variasCajas = false
             y vuelve a registrarlo con esa forma de pago.
           </p>
         )}
+          </>
+        )}
 
         <div className="caja-mov-acciones">
           <button type="button" onClick={() => setVentana('GASTO')}>
@@ -481,7 +509,7 @@ export default function Caja({ usuario, sinConexion = false, variasCajas = false
           onChange={(e) => setMontoContado(e.target.value)}
         />
 
-        {diferencia !== null && (
+        {diferencia !== null && !ciego && (
           <p
             className={`caja-diferencia-preview ${
               Math.abs(diferencia) < 0.01 ? 'ok' : Math.abs(diferencia) <= 10 ? 'aceptable' : 'alerta'
@@ -512,6 +540,7 @@ export default function Caja({ usuario, sinConexion = false, variasCajas = false
           soloCaja
           sinConexion={sinConexion}
           efectivoCaja={efectivoEsperado}
+          ocultarMontos={ciego}
           onCerrar={() => setVentana(null)}
           onGuardado={(r) => movimientoGuardado(r.mensaje)}
         />
@@ -522,6 +551,7 @@ export default function Caja({ usuario, sinConexion = false, variasCajas = false
           cajaId={caja.id}
           usuario={usuario}
           disponible={efectivoEsperado}
+          ocultarMontos={ciego}
           onCerrar={() => setVentana(null)}
           onGuardado={(deCaja) =>
             movimientoGuardado(

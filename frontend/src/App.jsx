@@ -107,6 +107,7 @@ import {
   MODULO_COMPRA_PESO,
   MODULO_COMPRA_EXCEL,
   MODULO_SIN_VUELTO,
+  MODULO_CIERRE_A_CIEGAS,
   MODULO_VENTA_GRATUITA,
   MODULO_DESCUENTO_VENTA,
   MODULO_AJUSTES_KARDEX,
@@ -902,9 +903,21 @@ function App() {
             variasCajas={negocio.modulos.includes(MODULO_VARIAS_CAJAS)}
             esAdmin={conPermisosDeAdmin(usuarioActual)}
             dolares={negocio.modulos.includes(MODULO_DOLARES)}
+            ciego={negocio.modulos.includes(MODULO_CIERRE_A_CIEGAS) && !conPermisosDeAdmin(usuarioActual)}
           />
         )}
-        {pantallaVisible === 'HISTORIAL_CAJA' && <HistorialCaja />}
+        {/* Con cierre a ciegas, el cajero no ve el historial (tiene lo esperado y las diferencias). */}
+        {pantallaVisible === 'HISTORIAL_CAJA' &&
+          (negocio.modulos.includes(MODULO_CIERRE_A_CIEGAS) && !conPermisosDeAdmin(usuarioActual) ? (
+            <div className="caja-layout">
+              <div className="caja-card">
+                <h2>Historial de caja</h2>
+                <p className="caja-subtitulo">Con el cierre a ciegas, el historial de caja solo lo ve el administrador.</p>
+              </div>
+            </div>
+          ) : (
+            <HistorialCaja />
+          ))}
         {pantallaVisible === 'PRODUCTOS' && (
           <Inventario
             servicios={negocio.modulos.includes(MODULO_SERVICIOS)}

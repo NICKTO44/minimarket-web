@@ -20,7 +20,7 @@ const TIPOS = {
 };
 
 /** Retiro o ingreso de efectivo en la caja abierta (los gastos van por FormularioGasto). */
-export default function MovimientoCaja({ tipo, cajaId, usuario, disponible, onGuardado, onCerrar }) {
+export default function MovimientoCaja({ tipo, cajaId, usuario, disponible, ocultarMontos = false, onGuardado, onCerrar }) {
   const [monto, setMonto] = useState('');
   const [motivo, setMotivo] = useState('');
   // Solo el retiro elige con qué se hizo; lo que no es efectivo de la caja
@@ -106,8 +106,12 @@ export default function MovimientoCaja({ tipo, cajaId, usuario, disponible, onGu
               {!deCaja
                 ? 'Queda en los movimientos del turno. No descuenta el efectivo de la caja.'
                 : excede
-                  ? `No alcanza: en la caja solo hay S/ ${hay.toFixed(2)} en efectivo.`
-                  : `En la caja hay S/ ${hay.toFixed(2)} en efectivo.`}
+                  ? ocultarMontos
+                    ? 'No alcanza: en la caja no hay tanto efectivo.'
+                    : `No alcanza: en la caja solo hay S/ ${hay.toFixed(2)} en efectivo.`
+                  : ocultarMontos
+                    ? 'Se descuenta del efectivo de la caja.'
+                    : `En la caja hay S/ ${hay.toFixed(2)} en efectivo.`}
             </p>
           )}
           {error && <p className="fg-error">{error}</p>}
