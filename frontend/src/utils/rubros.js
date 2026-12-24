@@ -96,6 +96,8 @@ export const MODULO_CODIGOS_BARRAS = 'CODIGOS_BARRAS';
 export const MODULO_AJUSTES_KARDEX = 'AJUSTES_KARDEX';
 // Elegir precio por mayor al vender: la caja por mayor como opción aparte.
 export const MODULO_MAYOR_ELEGIBLE = 'MAYOR_ELEGIBLE';
+// Por mayor mezclando prendas: el "desde" se cuenta con todo lo de la venta que tiene precio por mayor.
+export const MODULO_MAYOR_MEZCLADO = 'MAYOR_MEZCLADO';
 // Cargos rápidos: vaso, bolsa, servicio... como botones al cobrar.
 export const MODULO_CARGOS_RAPIDOS = 'CARGOS_RAPIDOS';
 // Avisos de Yape y Plin: la app Monspeet avisa en voz alta cada pago recibido.
@@ -123,6 +125,7 @@ export const DEPENDENCIAS = {
   [MODULO_DELIVERY]: MODULO_MESAS,
   [MODULO_COMANDAS]: MODULO_MESAS,
   [MODULO_CREDITOS_POR_CLIENTE]: MODULO_CREDITO,
+  [MODULO_MAYOR_MEZCLADO]: MODULO_PRECIO_MAYOR,
 };
 
 /**
@@ -140,7 +143,7 @@ export function alternarConDependencias(modulos, valor) {
   return necesita && !nuevos.includes(necesita) ? [...nuevos, necesita] : nuevos;
 }
 // Módulos que no dependen del rubro: al cambiar de rubro se conservan.
-export const MODULOS_SIN_RUBRO = [MODULO_GANANCIAS, MODULO_PRECIO_VENTA, MODULO_VENTA_SIN_CONEXION, MODULO_COMPROBANTE_CLASICO, MODULO_LOGO_TICKET, MODULO_IMPRESION_DIRECTA, MODULO_CATALOGO, MODULO_VARIAS_CAJAS, MODULO_INGRESO_RAPIDO, MODULO_COMPRA_PESO, MODULO_COMPRA_EXCEL, MODULO_SIN_VUELTO, MODULO_CIERRE_A_CIEGAS, MODULO_CREDITOS_POR_CLIENTE, MODULO_DESCUENTO_VENTA, MODULO_CODIGOS_BARRAS, MODULO_AJUSTES_KARDEX, MODULO_MAYOR_ELEGIBLE, MODULO_CARGOS_RAPIDOS, MODULO_AVISOS_PAGO, MODULO_DOLARES, MODULO_ALTO_CONTRASTE, MODULO_VENTA_GRATUITA];
+export const MODULOS_SIN_RUBRO = [MODULO_GANANCIAS, MODULO_PRECIO_VENTA, MODULO_VENTA_SIN_CONEXION, MODULO_COMPROBANTE_CLASICO, MODULO_LOGO_TICKET, MODULO_IMPRESION_DIRECTA, MODULO_CATALOGO, MODULO_VARIAS_CAJAS, MODULO_INGRESO_RAPIDO, MODULO_COMPRA_PESO, MODULO_COMPRA_EXCEL, MODULO_SIN_VUELTO, MODULO_CIERRE_A_CIEGAS, MODULO_CREDITOS_POR_CLIENTE, MODULO_DESCUENTO_VENTA, MODULO_CODIGOS_BARRAS, MODULO_AJUSTES_KARDEX, MODULO_MAYOR_ELEGIBLE, MODULO_MAYOR_MEZCLADO, MODULO_CARGOS_RAPIDOS, MODULO_AVISOS_PAGO, MODULO_DOLARES, MODULO_ALTO_CONTRASTE, MODULO_VENTA_GRATUITA];
 
 // Módulos que ya existen (los nuevos se agregan aquí cuando estén listos).
 export const MODULOS = [
@@ -448,6 +451,12 @@ export const MODULOS = [
     label: 'Elegir precio por mayor al vender',
     descripcion:
       'Lo que tiene precio por mayor sale dos veces al vender: "Caja x12 · por menor S/ 84" y "Caja x12 · por mayor S/ 72". El vendedor elige según el cliente y el de mayor se cobra desde la primera caja. Sin elegir, sigue pasando solo a por mayor desde la cantidad configurada. Va con Presentaciones o Precio por mayor.',
+  },
+  {
+    valor: MODULO_MAYOR_MEZCLADO,
+    label: 'Por mayor mezclando prendas',
+    descripcion:
+      'Para llegar al precio por mayor se suman todas las prendas de la venta que tienen precio por mayor, aunque sean de distinto color, talla o modelo. Ejemplo: con "desde 6", 2 marrones + 2 azules + 2 blusas ya salen a precio por mayor. Sin esto, cada producto cuenta solo. Va con Precio por mayor.',
   },
   {
     valor: MODULO_AJUSTES_KARDEX,

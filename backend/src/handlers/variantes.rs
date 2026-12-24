@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 use crate::handlers::ganancias;
 use crate::handlers::productos::unidad_valida;
-use crate::handlers::rubros::{exigir_modulo, MODULO_VARIANTES};
+use crate::handlers::rubros::{exigir_modulo, MODULO_PRECIO_MAYOR, MODULO_VARIANTES};
 use crate::tenants::TenantDb;
 
 type Resultado<T> = Result<Json<T>, (StatusCode, String)>;
@@ -58,6 +58,16 @@ pub struct VarianteEntrada {
     pub stock: Option<f64>,
 }
 
+/// Precio por mayor del modelo: el mismo para todas sus tallas y colores.
+/// Los dos vacíos = sin precio por mayor.
+#[derive(Debug, Deserialize)]
+pub struct MayorModelo {
+    #[serde(default)]
+    pub desde: Option<f64>,
+    #[serde(default)]
+    pub precio: Option<f64>,
+}
+
 #[derive(Debug, Deserialize)]
 pub struct GuardarModelo {
     pub nombre: String,
@@ -71,6 +81,10 @@ pub struct GuardarModelo {
     #[serde(default)]
     pub stock_minimo: Option<f64>,
     pub variantes: Vec<VarianteEntrada>,
+    /// Solo viene si el formulario muestra el precio por mayor (módulo
+    /// PRECIO_MAYOR). Sin él, el precio por mayor de las tallas no se toca.
+    #[serde(default)]
+    pub precio_mayor: Option<MayorModelo>,
 }
 
 #[derive(Debug, Serialize)]
@@ -355,6 +369,66 @@ async fn completar_codigos(
     Ok(())
 }
 
+/// Revisa el precio por mayor del modelo: Ok(None) = sin precio por mayor.
+/// Debe ser menor al precio más bajo de sus tallas y valer desde 2 prendas.
+pub fn validar_mayor(mayor: &MayorModelo, precios: &[f64]) -> Result<Option<(f64, f64)>, String> {
+    let desde = mayor.desde.filter(|d| *d > 0.0);
+    let precio = mayor.precio.filter(|p| *p > 0.0);
+    let (desde, precio) = match (desde, precio) {
+        (None, None) => return Ok(None),
+        (Some(d), Some(p)) => (d, p),
+        _ => return Err("Precio por mayor: escribe desde cuántas prendas y el precio, o deja los dos vacíos.".into()),
+    };
+    if desde < 2.0 || desde.fract() != 0.0 {
+        return Err("Precio por mayor: \"desde\" debe ser un número entero de 2 prendas o más.".into());
+    }
+    if let Some(minimo) = precios.iter().copied().reduce(f64::min) {
+        if precio >= minimo - 1e-9 {
+            return Err(format!(
+                "Precio por mayor: debe ser menor al precio de venta más bajo del modelo (S/ {:.2}).",
+                minimo
+            ));
+        }
+    }
+    Ok(Some((desde, (precio * 100.0).round() / 100.0)))
+}
+
+/// Deja el mismo precio por mayor en todas las tallas y colores del modelo
+/// (None = sin precio por mayor). No toca sus presentaciones.
+async fn guardar_mayor(conn: &libsql::Connection, modelo_id: i64, mayor: Option<(f64, f64)>) -> Result<(), (StatusCode, String)> {
+    conn.execute(
+        "DELETE FROM producto_precios_mayor WHERE producto_id IN (SELECT id FROM productos WHERE modelo_id = ?1)",
+        libsql::params![modelo_id],
+    )
+    .await
+    .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("Error al guardar el precio por mayor: {}", e)))?;
+    if let Some((desde, precio)) = mayor {
+        conn.execute(
+            "INSERT INTO producto_precios_mayor (producto_id, desde_cantidad, precio)
+             SELECT id, ?2, ?3 FROM productos WHERE modelo_id = ?1",
+            libsql::params![modelo_id, desde, precio],
+        )
+        .await
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("Error al guardar el precio por mayor: {}", e)))?;
+    }
+    Ok(())
+}
+
+/// Revisa el precio por mayor que trae el formulario (y el módulo si trae uno).
+async fn mayor_del_pedido(
+    conn: &libsql::Connection,
+    payload: &GuardarModelo,
+    modelo: &ModeloLimpio,
+) -> Result<Option<Option<(f64, f64)>>, (StatusCode, String)> {
+    let Some(mayor) = &payload.precio_mayor else { return Ok(None) };
+    let precios: Vec<f64> = modelo.variantes.iter().map(|v| v.precio).collect();
+    let limpio = validar_mayor(mayor, &precios).map_err(malo)?;
+    if limpio.is_some() {
+        exigir_modulo(conn, MODULO_PRECIO_MAYOR, "Precio por mayor").await?;
+    }
+    Ok(Some(limpio))
+}
+
 /// Las variantes del modelo como quedaron en la base.
 async fn guardado(conn: &libsql::Connection, modelo_id: i64, nombre: String) -> Resultado<ModeloGuardado> {
     let mut filas = conn
@@ -390,6 +464,7 @@ pub async fn crear_modelo(
     }
     revisar_modelo(&conn, &modelo.nombre, payload.categoria_id, 0).await?;
     revisar_codigos(&conn, &modelo.variantes).await?;
+    let mayor = mayor_del_pedido(&conn, &payload, &modelo).await?;
 
     let modelo_id: i64 = {
         let mut filas = conn.query("SELECT COALESCE(MAX(modelo_id), 0) + 1 FROM productos", ()).await.map_err(actualizando)?;
@@ -400,6 +475,9 @@ pub async fn crear_modelo(
     };
     completar_codigos(&conn, modelo_id, &mut modelo.variantes).await?;
     insertar_nuevas(&conn, modelo_id, &modelo, payload.categoria_id).await?;
+    if let Some(mayor) = mayor {
+        guardar_mayor(&conn, modelo_id, mayor).await?;
+    }
     if con_ganancias {
         ganancias::conciliar(&conn, &ganancias::Foto::new(), &ganancias::Donde::Modelo(modelo_id), "MODELO", None, true).await;
     }
@@ -456,6 +534,7 @@ pub async fn actualizar_modelo(
 
     revisar_modelo(&conn, &modelo.nombre, payload.categoria_id, modelo_id).await?;
     revisar_codigos(&conn, &modelo.variantes).await?;
+    let mayor = mayor_del_pedido(&conn, &payload, &modelo).await?;
 
     // Reporte de ganancias encendido: precio de compra obligatorio, y se
     // anota cómo estaba cada talla para recalcular su costo promedio.
@@ -507,6 +586,11 @@ pub async fn actualizar_modelo(
     )
     .await
     .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("Error al actualizar el modelo: {}", e)))?;
+
+    // Después de insertar las nuevas, así también les llega el precio por mayor.
+    if let Some(mayor) = mayor {
+        guardar_mayor(&conn, modelo_id, mayor).await?;
+    }
 
     if let Some(antes) = &antes_ganancias {
         ganancias::conciliar(&conn, antes, &ganancias::Donde::Modelo(modelo_id), "MODELO", None, true).await;
@@ -604,4 +688,30 @@ pub async fn modelo_desde_producto(
         return Err((StatusCode::CONFLICT, "Este producto ya es parte de un modelo con tallas.".into()));
     }
     guardado(&conn, modelo_id, nombre_modelo).await
+}
+
+#[cfg(test)]
+mod pruebas_mayor {
+    use super::*;
+
+    fn m(desde: Option<f64>, precio: Option<f64>) -> MayorModelo {
+        MayorModelo { desde, precio }
+    }
+
+    #[test]
+    fn precio_por_mayor_del_modelo() {
+        let precios = [35.0, 30.0, 40.0];
+        assert_eq!(validar_mayor(&m(None, None), &precios), Ok(None));
+        assert_eq!(validar_mayor(&m(Some(0.0), Some(0.0)), &precios), Ok(None));
+        assert_eq!(validar_mayor(&m(Some(6.0), Some(25.0)), &precios), Ok(Some((6.0, 25.0))));
+        // Falta uno de los dos.
+        assert!(validar_mayor(&m(Some(6.0), None), &precios).is_err());
+        assert!(validar_mayor(&m(None, Some(25.0)), &precios).is_err());
+        // Desde 1 o con decimales no.
+        assert!(validar_mayor(&m(Some(1.0), Some(25.0)), &precios).is_err());
+        assert!(validar_mayor(&m(Some(2.5), Some(25.0)), &precios).is_err());
+        // No puede ser mayor o igual al precio más bajo (30).
+        assert!(validar_mayor(&m(Some(6.0), Some(30.0)), &precios).is_err());
+        assert!(validar_mayor(&m(Some(6.0), Some(29.99)), &precios).is_ok());
+    }
 }

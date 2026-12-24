@@ -210,6 +210,11 @@ pub const MODULO_CARGOS_RAPIDOS: &str = "CARGOS_RAPIDOS";
 /// Elegir precio por mayor al vender: la caja (o la unidad) por mayor sale
 /// como opción aparte y se cobra desde la primera, sin llegar a la cantidad.
 pub const MODULO_MAYOR_ELEGIBLE: &str = "MAYOR_ELEGIBLE";
+/// Por mayor mezclando prendas: para llegar al "desde" del precio por mayor
+/// se suman todas las unidades de la venta que tienen precio por mayor
+/// (colores, tallas y modelos distintos). Sin él, cuenta cada línea sola.
+/// Necesita PRECIO_MAYOR. Pedido de una tienda de ropa mayorista.
+pub const MODULO_MAYOR_MEZCLADO: &str = "MAYOR_MEZCLADO";
 /// Avisos de Yape y Plin: la app Monspeet lee los pagos en el celular del
 /// Yape y los dice en voz alta en el celular de la tienda.
 pub const MODULO_AVISOS_PAGO: &str = "AVISOS_PAGO";
@@ -242,6 +247,7 @@ const DEPENDENCIAS: &[(&str, &str)] = &[
     (MODULO_DELIVERY, MODULO_MESAS),
     (MODULO_COMANDAS, MODULO_MESAS),
     (MODULO_CREDITOS_POR_CLIENTE, MODULO_CREDITO),
+    (MODULO_MAYOR_MEZCLADO, MODULO_PRECIO_MAYOR),
 ];
 
 const MODULOS: &[&str] = &[
@@ -296,6 +302,7 @@ const MODULOS: &[&str] = &[
     MODULO_AJUSTES_KARDEX,
     MODULO_CARGOS_RAPIDOS,
     MODULO_MAYOR_ELEGIBLE,
+    MODULO_MAYOR_MEZCLADO,
     MODULO_AVISOS_PAGO,
     MODULO_DOLARES,
     MODULO_ALTO_CONTRASTE,

@@ -219,13 +219,29 @@ function lineaPorMayor(producto, escala) {
 // "Rollo x 100 m a S/ 85" salen a S/ 0.85 el m). Si baja de la escala, vuelve
 // al precio del producto. No toca las líneas con clave propia (presentación,
 // pedido de mesa, cotización, medidas) ni las que tienen un precio escrito a mano.
+// Módulo "Por mayor mezclando prendas" (modulos.mezclado): el "desde" del
+// precio por mayor se cuenta con todas las unidades del carrito que tienen
+// precio por mayor (colores, tallas y modelos distintos), no línea por línea.
 function conPrecioPorMayor(lineas, opciones, modulos) {
+  const sinClave = (l) => !l.clave && l.precioOriginal == null;
+  const totalMezclado =
+    modulos.mezclado && modulos.mayor
+      ? lineas.filter((l) => sinClave(l) && opciones.get(l.id)?.mayor.length).reduce((s, l) => s + (Number(l.cantidad) || 0), 0)
+      : null;
   return lineas.map((linea) => {
-    if (linea.clave || linea.precioOriginal != null) return linea;
+    if (!sinClave(linea)) return linea;
     const opcion = opciones.get(linea.id);
     if (!opcion) return linea;
     const normal = linea.precioNormal ?? linea.precio;
-    const escala = escalaPara(escalasDe(opcion, normal, modulos), linea.cantidad);
+    const escalas = escalasDe(opcion, normal, modulos);
+    let escala = escalaPara(escalas, linea.cantidad);
+    if (totalMezclado != null) {
+      const mezclada = escalaPara(
+        escalas.filter((e) => e.origen === 'mayor'),
+        totalMezclado
+      );
+      if (mezclada && (!escala || mezclada.precio < escala.precio)) escala = mezclada;
+    }
     const precio = escala ? escala.precio : normal;
     if (precio === linea.precio && (escala?.origen || null) === (linea.origenPrecio || null)) return linea;
     return { ...linea, precio, precioNormal: escala ? normal : undefined, porMayor: !!escala, origenPrecio: escala?.origen };
@@ -396,6 +412,8 @@ export default function POS({
   // Módulo "Elegir precio por mayor": la caja (o la unidad) por mayor sale
   // como opción aparte y se cobra desde la primera.
   mayorElegible = false,
+  // Módulo "Por mayor mezclando prendas": el "desde" se cuenta con todo el carrito.
+  mayorMezclado = false,
   // Módulo "Cargos rápidos": vaso, bolsa, servicio... como botones al cobrar,
   // con los primeros gratis por venta o agregados solos en un horario.
   cargosRapidos = false,
@@ -504,7 +522,7 @@ export default function POS({
         const nuevo = typeof cambio === 'function' ? cambio(prev) : cambio;
         const conPrecios =
           precioMayor || presentaciones
-            ? conPrecioPorMayor(nuevo, opcionesRef.current, { mayor: precioMayor, presentaciones })
+            ? conPrecioPorMayor(nuevo, opcionesRef.current, { mayor: precioMayor, presentaciones, mezclado: mayorMezclado })
             : nuevo;
         // Cargos rápidos: el de madrugada se agrega solo y los gratis se descuentan.
         let conMayor = conPrecios;
@@ -519,7 +537,7 @@ export default function POS({
         if (conMayor.length === 0) descTotalRef.current = null;
         return aplicarDescuentos(conMayor, descTotalRef.current);
       }),
-    [precioMayor, presentaciones, descuentos]
+    [precioMayor, presentaciones, descuentos, mayorMezclado]
   );
   const fijarDescuentoTotal = (desc) => {
     descTotalRef.current = desc;

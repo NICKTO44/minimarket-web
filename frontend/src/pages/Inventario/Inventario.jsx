@@ -1897,6 +1897,7 @@ export default function Inventario({
         <FormularioModelo
           grupo={modeloForm.grupo}
           ganancias={ganancias}
+          conPrecioMayor={precioMayor}
           categorias={categorias}
           unidadesActivas={unidadesActivas}
           onCerrar={() => setModeloForm(null)}

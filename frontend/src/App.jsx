@@ -112,6 +112,7 @@ import {
   MODULO_DESCUENTO_VENTA,
   MODULO_AJUSTES_KARDEX,
   MODULO_MAYOR_ELEGIBLE,
+  MODULO_MAYOR_MEZCLADO,
   MODULO_CARGOS_RAPIDOS,
   MODULO_CREDITOS_POR_CLIENTE,
   MODULO_COMPROBANTE_CLASICO,
@@ -866,6 +867,7 @@ function App() {
               ventaGratuita={negocio.modulos.includes(MODULO_VENTA_GRATUITA)}
               descuentos={negocio.modulos.includes(MODULO_DESCUENTO_VENTA)}
               mayorElegible={negocio.modulos.includes(MODULO_MAYOR_ELEGIBLE)}
+              mayorMezclado={negocio.modulos.includes(MODULO_MAYOR_MEZCLADO)}
               cargosRapidos={negocio.modulos.includes(MODULO_CARGOS_RAPIDOS)}
               dolares={negocio.modulos.includes(MODULO_DOLARES)}
               vehiculos={negocio.modulos.includes(MODULO_VEHICULOS)}

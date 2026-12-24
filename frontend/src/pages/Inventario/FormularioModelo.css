@@ -496,3 +496,16 @@
   background: var(--color-primario, #16a34a);
   color: #fff;
 }
+
+/* Precio por mayor del modelo: dos campos lado a lado (uno debajo del otro en celular). */
+.mod-mayor {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+@media (max-width: 600px) {
+  .mod-mayor {
+    grid-template-columns: 1fr;
+  }
+}

@@ -823,6 +823,11 @@ pub async fn procesar_venta(
     let mayor_elegible = modulos
         .as_deref()
         .is_some_and(|m| m.split(',').any(|x| x.trim() == crate::handlers::rubros::MODULO_MAYOR_ELEGIBLE));
+    // Módulo "Por mayor mezclando prendas": el "desde" del precio por mayor
+    // se cuenta con todas las unidades de la venta que tienen precio por mayor.
+    let mayor_mezclado = modulos
+        .as_deref()
+        .is_some_and(|m| m.split(',').any(|x| x.trim() == crate::handlers::rubros::MODULO_MAYOR_MEZCLADO));
     if payload.productos.iter().any(|p| p.presentacion_id.is_some()) {
         let esp = crate::handlers::presentaciones::especiales_de(&conn, &ids).await;
         for p in payload.productos.iter_mut() {
@@ -948,8 +953,23 @@ pub async fn procesar_venta(
             if especiales.is_none() {
                 especiales = Some(crate::handlers::presentaciones::especiales_de(&conn, &ids).await);
             }
+            let cantidad_mezclada = if mayor_mezclado {
+                especiales.as_ref().map(|e| {
+                    let lineas: Vec<(i64, f64)> = payload
+                        .productos
+                        .iter()
+                        .filter(|x| x.presentacion_id.is_none())
+                        .map(|x| (x.id, x.cantidad))
+                        .collect();
+                    crate::handlers::presentaciones::unidades_con_mayor(&lineas, e)
+                })
+            } else {
+                None
+            };
             let por_mayor = especiales.as_ref().and_then(|e| e.get(&p.id)).is_some_and(|e| {
                 crate::handlers::presentaciones::precio_por_volumen_valido(p.precio, p.cantidad, e)
+                    // Mezclando prendas: el "desde" se cuenta con todas las de la venta.
+                    || cantidad_mezclada.is_some_and(|total| crate::handlers::presentaciones::precio_por_mayor_valido(p.precio, total, &e.mayor))
                     // Elegido por el vendedor: cualquier precio por mayor del producto.
                     || (mayor_elegible && e.mayor.iter().any(|(_, precio)| (p.precio - precio).abs() < 1e-6))
             });

@@ -662,6 +662,17 @@ pub async fn especiales_de(conn: &libsql::Connection, ids: &[i64]) -> HashMap<i6
     mapa
 }
 
+/// Módulo "Por mayor mezclando prendas": cuántas unidades de la venta
+/// (líneas sueltas, sin presentación) son de productos con precio por mayor.
+/// Con ese total se revisa el "desde" de cada una.
+pub fn unidades_con_mayor(lineas: &[(i64, f64)], especiales: &HashMap<i64, Especiales>) -> f64 {
+    lineas
+        .iter()
+        .filter(|(id, _)| especiales.get(id).is_some_and(|e| !e.mayor.is_empty()))
+        .map(|(_, cantidad)| *cantidad)
+        .sum()
+}
+
 /// ¿Vale ese precio por la escala por mayor para esa cantidad?
 pub fn precio_por_mayor_valido(precio: f64, cantidad: f64, escalas: &[(f64, f64)]) -> bool {
     escalas.iter().any(|(desde, p)| cantidad + 1e-9 >= *desde && (precio - p).abs() < 1e-6)
@@ -782,5 +793,22 @@ mod pruebas {
         assert!(precio_por_mayor_valido(0.8, 120.0, &escalas));
         assert!(!precio_por_mayor_valido(0.8, 49.0, &escalas));
         assert!(!precio_por_mayor_valido(0.7, 200.0, &escalas));
+    }
+
+    #[test]
+    fn mezclando_prendas_suma_solo_las_que_tienen_por_mayor() {
+        let mut especiales = HashMap::new();
+        let con_mayor = || Especiales { presentaciones: HashMap::new(), mayor: vec![(6.0, 25.0)] };
+        especiales.insert(1, con_mayor()); // polo marrón
+        especiales.insert(2, con_mayor()); // polo azul
+        especiales.insert(3, con_mayor()); // blusa
+        especiales.insert(4, Especiales { presentaciones: HashMap::new(), mayor: vec![] }); // sin por mayor
+        // 2 marrones + 2 azules + 2 blusas = 6; el 4 (sin por mayor) y el 9 (sin datos) no cuentan.
+        let lineas = [(1, 2.0), (2, 2.0), (3, 2.0), (4, 3.0), (9, 1.0)];
+        let total = unidades_con_mayor(&lineas, &especiales);
+        assert_eq!(total, 6.0);
+        assert!(precio_por_mayor_valido(25.0, total, &especiales[&1].mayor));
+        // Con 5 en total no llega.
+        assert!(!precio_por_mayor_valido(25.0, unidades_con_mayor(&lineas[..2], &especiales), &especiales[&1].mayor));
     }
 }

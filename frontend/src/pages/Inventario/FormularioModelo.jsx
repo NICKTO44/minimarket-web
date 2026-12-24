@@ -7,11 +7,12 @@
 // vez del stock se escribe cuánto LLEGA de cada talla en esa compra. El stock
 // no se toca aquí: entra al recibir la compra. Al guardar, lo que llega se
 // agrega a la compra con el precio de compra del modelo.
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, API_URL } from '../../api/api';
 import EscanerCodigoBarras from '../../components/EscanerCodigoBarras';
 import { comprimirImagen } from '../../utils/comprimirImagen';
 import { opcionesUnidad } from '../../utils/unidades';
+import { agruparOpciones } from '../../utils/presentaciones';
 import { TALLAS_SUGERIDAS, compararTallas, leerLista, nombreVariante } from '../../utils/variantes';
 import './FormularioModelo.css';
 
@@ -49,6 +50,8 @@ export default function FormularioModelo({
   ganancias = false,
   modoCompra = false,
   onAgregarACompra,
+  // Módulo "Precio por mayor": un solo "desde / precio" para todas las tallas y colores.
+  conPrecioMayor = false,
 }) {
   const editando = !!grupo;
   // Categorías: se puede crear una nueva sin salir de este formulario.
@@ -78,6 +81,33 @@ export default function FormularioModelo({
   const [guardando, setGuardando] = useState(false);
   const [mensaje, setMensaje] = useState(null);
   const tablaRef = useRef(null);
+  // Precio por mayor del modelo (el mismo para todas sus tallas y colores).
+  const usaMayor = conPrecioMayor && !modoCompra;
+  const [mayorDesde, setMayorDesde] = useState('');
+  const [mayorPrecio, setMayorPrecio] = useState('');
+  // Al editar, el de ahora se lee del servidor; hasta tenerlo no se manda
+  // (así no se borra el que ya tenía).
+  const [mayorListo, setMayorListo] = useState(!grupo);
+  const primeraId = grupo?.variantes?.[0]?.id;
+  useEffect(() => {
+    if (!usaMayor || !primeraId) return undefined;
+    let vivo = true;
+    api
+      .opcionesVenta()
+      .then((r) => {
+        if (!vivo) return;
+        const escala = agruparOpciones(r).get(primeraId)?.mayor?.[0];
+        if (escala) {
+          setMayorDesde(String(escala.desde));
+          setMayorPrecio(String(escala.precio));
+        }
+        setMayorListo(true);
+      })
+      .catch(() => {});
+    return () => {
+      vivo = false;
+    };
+  }, [usaMayor, primeraId]);
 
   // Todas las combinaciones de lo elegido. Sin colores, una fila por talla;
   // sin tallas, una por color.
@@ -315,6 +345,26 @@ export default function FormularioModelo({
       return setMensaje({ tipo: 'error', texto: 'Escribe cuánto llega de al menos una talla.' });
     }
 
+    let precioMayor;
+    if (usaMayor && mayorListo) {
+      const desde = mayorDesde.trim() === '' ? null : aNumero(mayorDesde);
+      const precio = mayorPrecio.trim() === '' ? null : aNumero(mayorPrecio);
+      if ((desde == null) !== (precio == null)) {
+        return setMensaje({ tipo: 'error', texto: 'Precio por mayor: escribe desde cuántas prendas y el precio, o deja los dos vacíos.' });
+      }
+      if (desde != null && (!(desde >= 2) || !Number.isInteger(desde))) {
+        return setMensaje({ tipo: 'error', texto: 'Precio por mayor: "desde" debe ser un número entero de 2 prendas o más.' });
+      }
+      const masBarato = Math.min(...variantes.map((v) => v.precio));
+      if (precio != null && (!(precio > 0) || precio >= masBarato)) {
+        return setMensaje({
+          tipo: 'error',
+          texto: `Precio por mayor: debe ser menor al precio de venta más bajo del modelo (S/ ${masBarato.toFixed(2)}).`,
+        });
+      }
+      precioMayor = { desde, precio };
+    }
+
     const datos = {
       nombre: nombre.trim(),
       categoria_id: parseInt(categoriaId, 10),
@@ -322,6 +372,7 @@ export default function FormularioModelo({
       precio_compra: precioCompra ? aNumero(precioCompra) || 0 : 0,
       stock_minimo: stockMinimo === '' ? 0 : aNumero(stockMinimo) || 0,
       variantes,
+      ...(precioMayor ? { precio_mayor: precioMayor } : {}),
     };
 
     setGuardando(true);
@@ -696,6 +747,43 @@ export default function FormularioModelo({
                 );
               })}
             </div>
+          </div>
+        )}
+
+        {usaMayor && (
+          <div className="mod-seccion">
+            <span className="mod-titulo">Precio por mayor</span>
+            <p className="mod-ayuda">El mismo para todas las tallas y colores de este modelo. Déjalo vacío si no vende por mayor.</p>
+            <div className="mod-mayor">
+              <div className="inv-campo">
+                <label>Desde cuántas prendas</label>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min="2"
+                  placeholder="6"
+                  value={mayorDesde}
+                  disabled={!mayorListo}
+                  onChange={(e) => setMayorDesde(e.target.value)}
+                />
+              </div>
+              <div className="inv-campo">
+                <label>Precio de cada prenda por mayor (S/)</label>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  placeholder="25.00"
+                  value={mayorPrecio}
+                  disabled={!mayorListo}
+                  onChange={(e) => setMayorPrecio(e.target.value)}
+                />
+              </div>
+            </div>
+            {aNumero(mayorDesde) >= 2 && aNumero(mayorPrecio) > 0 && (
+              <p className="mod-ayuda">
+                Desde {aNumero(mayorDesde)} prendas, cada una a S/ {aNumero(mayorPrecio).toFixed(2)}.
+              </p>
+            )}
           </div>
         )}
 
