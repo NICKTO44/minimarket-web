@@ -29,7 +29,7 @@ const MOTIVOS = [
 // Excel y cargar la compra desde ese Excel.
 // dolares: módulo "Dólares": la compra puede ser en US$ (con el tipo de cambio
 // de la fecha de la factura; el costo queda en soles).
-export default function Proveedores({ variantes = false, ganancias = false, pedidosExcel = false, repuestos = false, presentaciones = false, farmacia = false, dolares = false }) {
+export default function Proveedores({ variantes = false, ganancias = false, pedidosExcel = false, repuestos = false, presentaciones = false, farmacia = false, dolares = false, esAdmin = false }) {
   const [exportandoPedido, setExportandoPedido] = useState(false);
   // Precios de venta nuevos leídos del Excel del pedido y si se aplican al registrar la compra.
   const [preciosNuevos, setPreciosNuevos] = useState([]);
@@ -1284,7 +1284,8 @@ export default function Proveedores({ variantes = false, ganancias = false, pedi
                         producto={productos.find((p) => p.id === it.producto_id)}
                         costo={it.precio_compra}
                         nuevo={it.precio_venta_nuevo}
-                        onCambiar={(texto) => cambiarVentaItem(idx, texto)}
+                        // Cambiar precios de venta es del administrador (el servidor lo exige).
+                        onCambiar={esAdmin ? (texto) => cambiarVentaItem(idx, texto) : null}
                       />
                     )}
                   </span>
@@ -1769,7 +1770,8 @@ function PrecioVentaEnCompra({ producto, costo, nuevo, onCambiar }) {
   return (
     <span className={`prov-precio-venta${gana <= 0 ? ' prov-precio-venta-pierde' : ''}`}>
       P. venta: S/{' '}
-      {/* Se puede cambiar aquí mismo: el precio nuevo se guarda al registrar la compra. */}
+      {/* El administrador lo cambia aquí mismo: el precio nuevo se guarda al registrar la compra. */}
+      {onCambiar ? (
       <input
         key={`v-${producto.id}-${nuevo ?? ''}`}
         className="prov-precio-venta-input"
@@ -1779,8 +1781,11 @@ function PrecioVentaEnCompra({ producto, costo, nuevo, onCambiar }) {
         inputMode="decimal"
         aria-label={`Precio de venta de ${producto.nombre}`}
         defaultValue={dosDecimales(venta)}
-        onBlur={(e) => onCambiar?.(e.target.value)}
-      />{' '}
+        onBlur={(e) => onCambiar(e.target.value)}
+      />
+      ) : (
+        dosDecimales(venta)
+      )}{' '}
       c/u · {gana < 0 ? 'pierde' : 'gana'} S/ {dosDecimales(Math.abs(gana))} ({pct} %)
       {cambiado && <span className="prov-precio-venta-antes"> · antes S/ {dosDecimales(actual)}</span>}
     </span>

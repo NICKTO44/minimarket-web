@@ -967,6 +967,7 @@ function App() {
             presentaciones={negocio.modulos.includes(MODULO_PRESENTACIONES)}
             farmacia={negocio.modulos.includes(MODULO_FICHA_MEDICAMENTO)}
             dolares={negocio.modulos.includes(MODULO_DOLARES)}
+            esAdmin={conPermisosDeAdmin(usuarioActual)}
           />
         )}
         {pantallaVisible === 'DEVOLUCIONES' && (
