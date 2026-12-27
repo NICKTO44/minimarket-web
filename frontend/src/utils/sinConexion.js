@@ -336,7 +336,7 @@ export function desactivarSinConexion() {
 function guardarAppEnEquipo() {
   try {
     if (!('serviceWorker' in navigator)) return;
-    const archivos = new Set(['/', '/index.html', '/manifest.webmanifest', '/favicon.svg', '/icono-192.png', '/icono-512.png']);
+    const archivos = new Set(['/', '/index.html', '/manifest.webmanifest', '/favicon.svg', '/favicon.png', '/icono-192.png', '/icono-512.png']);
     for (const e of document.querySelectorAll('script[src], link[rel="stylesheet"][href], link[rel="modulepreload"][href]')) {
       const url = e.getAttribute('src') || e.getAttribute('href');
       if (url && url.startsWith('/')) archivos.add(url);
