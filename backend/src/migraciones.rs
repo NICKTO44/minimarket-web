@@ -141,9 +141,13 @@ pub async fn ventas_sin_productos(tienda: &TiendaConexion) -> Result<Vec<(String
     let mut filas = conn
         .query(
             "SELECT v.folio, v.fecha_hora, CAST(v.total AS REAL), v.id FROM ventas v
-             WHERE v.estado = 'COMPLETADA'
+             -- Solo el último mes, por idx_ventas_fecha (el '+' y el orden por
+             -- fecha evitan que se use el índice por estado, que recorre todo):
+             -- recorrer todas las ventas en cada despliegue gastaba lecturas.
+             WHERE +v.estado = 'COMPLETADA'
+               AND v.fecha_hora >= datetime('now', 'localtime', '-30 days')
                AND NOT EXISTS (SELECT 1 FROM detalles_venta d WHERE d.venta_id = v.id)
-             ORDER BY v.id DESC LIMIT 20",
+             ORDER BY v.fecha_hora DESC, v.id DESC LIMIT 20",
             (),
         )
         .await

@@ -25,7 +25,10 @@ import { sinCategoriaCarta } from '../../utils/categoriaCarta';
 // cada pocos segundos (y al volver a la pestaña): siempre el del inventario.
 
 const POR_TANDA = 40;
-const REFRESCO_MS = 30000;
+// Cada 5 min (antes 30 s): la lista completa cuesta muchas lecturas en Turso.
+const REFRESCO_MS = 5 * 60000;
+// Al volver a la pestaña, solo si la última lectura tiene más de 2 min.
+const VOLVER_MS = 2 * 60000;
 
 // Lo último que se leyó, en memoria mientras siga la misma sesión en esta
 // pestaña: al volver al Catálogo se muestra al instante y se actualiza por
@@ -185,7 +188,9 @@ export default function Catalogo({ fichaRepuesto, compatibilidad, tresPrecios, e
 
   // Productos (con su stock): al entrar, cada 30 s mientras se ve la
   // pantalla y al volver a la pestaña.
+  const ultimaLectura = useRef(0);
   const leerProductos = useCallback(async () => {
+    ultimaLectura.current = Date.now();
     try {
       const lista = (await api.productos()).filter((p) => p.activo !== false && !p.carta_dia);
       aMemoria('productos', lista);
@@ -237,7 +242,8 @@ export default function Catalogo({ fichaRepuesto, compatibilidad, tresPrecios, e
     const t = setInterval(() => {
       if (document.visibilityState === 'visible') leerProductos();
     }, REFRESCO_MS);
-    const alVolver = () => document.visibilityState === 'visible' && leerProductos();
+    const alVolver = () =>
+      document.visibilityState === 'visible' && Date.now() - ultimaLectura.current > VOLVER_MS && leerProductos();
     document.addEventListener('visibilitychange', alVolver);
     window.addEventListener('focus', alVolver);
     return () => {

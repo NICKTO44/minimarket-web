@@ -866,7 +866,7 @@ export default function POS({
   useAlCambiarDeDia(() => {
     api.productos().then(setProductos).catch(() => {});
   });
-  // Stock al día sin recargar la página: cada minuto (y al volver a esta
+  // Stock al día sin recargar la página: cada 5 minutos (y al volver a esta
   // ventana) se vuelve a leer la lista en segundo plano. Solo cambia la lista
   // de productos; el carrito, la búsqueda y el cliente quedan como estaban.
   // Así una compra recibida en otro equipo se ve sin apretar F5.
@@ -874,14 +874,17 @@ export default function POS({
     const refrescar = () => {
       if (document.visibilityState !== 'visible') return;
       const ahora = Date.now();
-      if (ahora - ultimaRecarga.current < 20000) return;
+      // Cada 5 min y, al volver a la ventana, si pasaron 2 min: la lista
+      // completa cuesta muchas lecturas en Turso (dic-2026). Lo urgente ya
+      // se cubre solo: tras cada venta y al topar con "sin stock".
+      if (ahora - ultimaRecarga.current < 120000) return;
       ultimaRecarga.current = ahora;
       api
         .productos()
         .then((lista) => Array.isArray(lista) && setProductos(lista))
         .catch(() => {});
     };
-    const intervalo = setInterval(refrescar, 60000);
+    const intervalo = setInterval(refrescar, 5 * 60000);
     const alVolver = () => document.visibilityState === 'visible' && refrescar();
     document.addEventListener('visibilitychange', alVolver);
     window.addEventListener('focus', refrescar);
@@ -2366,6 +2369,8 @@ export default function POS({
       setConDetraccion(true);
       setTelefonoWhatsapp('');
       setTelefonoGuardado(false);
+      // La lista recién leída cuenta como la última recarga (no se repite al toque).
+      ultimaRecarga.current = Date.now();
       api.productos().then(setProductos);
     } catch (e) {
       setMensaje({ tipo: 'error', texto: e.message });
