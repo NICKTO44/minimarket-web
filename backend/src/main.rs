@@ -270,6 +270,8 @@ async fn main() {
         .route("/productos", get(handlers::productos::listar_productos))
         .route("/productos", post(handlers::productos::agregar_producto))
         .route("/productos/stock-bajo", get(handlers::productos::productos_stock_bajo))
+        // Tras una venta: solo los productos vendidos (menos lecturas en Turso).
+        .route("/productos/actualizados", get(handlers::productos::productos_actualizados))
         // Presentaciones (rollo, caja...) y precio por mayor (handlers/presentaciones.rs).
         .route("/productos/opciones-venta", get(handlers::presentaciones::todas))
         .route("/productos/presentaciones/importar", post(handlers::presentaciones::importar))

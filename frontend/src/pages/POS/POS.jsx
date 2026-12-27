@@ -2371,7 +2371,26 @@ export default function POS({
       setTelefonoGuardado(false);
       // La lista recién leída cuenta como la última recarga (no se repite al toque).
       ultimaRecarga.current = Date.now();
-      api.productos().then(setProductos);
+      // Solo se releen los productos vendidos (stock nuevo), no todo el
+      // catálogo: cada fila leída cuenta en Turso. Si algo falla, o la venta
+      // era especial (cambio, pedido, orden, encargo, cotización), la lista
+      // completa como siempre.
+      const vendidos = [...new Set(carrito.filter((i) => !esFueraInventario(i)).map((i) => i.id))].filter(
+        (id) => Number.isInteger(id) && id > 0
+      );
+      const ventaSimple = !enCambio && !cobrandoPedido && !ordenEnVenta && !encargoEnVenta && !cotizacionEnVenta;
+      if (ventaSimple && vendidos.length > 0 && vendidos.length <= 300) {
+        api
+          .productosActualizados(vendidos)
+          .then((nuevos) => {
+            if (!Array.isArray(nuevos)) throw new Error('respuesta inesperada');
+            const porId = new Map(nuevos.map((p) => [p.id, p]));
+            setProductos((lista) => lista.map((p) => porId.get(p.id) || p));
+          })
+          .catch(() => api.productos().then(setProductos).catch(() => {}));
+      } else {
+        api.productos().then(setProductos);
+      }
     } catch (e) {
       setMensaje({ tipo: 'error', texto: e.message });
       // El servidor cobra el precio actual del producto: si cambió mientras

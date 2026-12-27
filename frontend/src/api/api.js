@@ -257,6 +257,8 @@ export const api = {
     }
   },
   productos: () => request('/productos'),
+  // Solo esos productos, con los mismos datos que la lista (tras una venta).
+  productosActualizados: (ids) => request(`/productos/actualizados?ids=${ids.join(',')}`),
   clientesBuscar: (q) => request(`/clientes?q=${encodeURIComponent(q)}`),
   clienteCrear: (cliente) => request('/clientes', { method: 'POST', body: JSON.stringify(cliente) }),
   clientesTodos: () => request('/clientes/todos'),

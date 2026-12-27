@@ -29,7 +29,45 @@ pub(crate) fn unidad_valida(unidad: &str) -> bool {
 pub async fn listar_productos(
     Extension(tenant): Extension<Arc<TenantDb>>,
 ) -> Result<Json<Vec<Producto>>, StatusCode> {
-    consultar_productos(&tenant, 1).await.map(Json)
+    consultar_productos(&tenant, 1, None).await.map(Json)
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct IdsProductos {
+    /// Ids separados por coma: "12,40,41".
+    pub ids: Option<String>,
+}
+
+/// GET /productos/actualizados?ids=12,40 — los mismos datos que la lista de
+/// productos, pero solo de esos productos (activos). El punto de venta lo
+/// pide tras cada venta para ver el stock nuevo de lo vendido sin volver a
+/// leer todo el catálogo (cada fila recorrida cuenta en Turso). Hasta 300.
+pub async fn productos_actualizados(
+    Extension(tenant): Extension<Arc<TenantDb>>,
+    axum::extract::Query(q): axum::extract::Query<IdsProductos>,
+) -> Result<Json<Vec<Producto>>, StatusCode> {
+    let ids = ids_de_texto(q.ids.as_deref().unwrap_or(""));
+    if ids.is_empty() {
+        return Ok(Json(Vec::new()));
+    }
+    consultar_productos(&tenant, 1, Some(&ids)).await.map(Json)
+}
+
+/// Lee "12, 40,x,12" como [12, 40]: solo números positivos, sin repetir,
+/// como mucho 300. Lo demás se ignora.
+pub fn ids_de_texto(texto: &str) -> Vec<i64> {
+    let mut ids: Vec<i64> = Vec::new();
+    for parte in texto.split(',') {
+        if let Ok(id) = parte.trim().parse::<i64>() {
+            if id > 0 && !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+        if ids.len() >= 300 {
+            break;
+        }
+    }
+    ids
 }
 
 /// Productos desactivados (activo = 0): los que se "archivaron" porque ya
@@ -38,10 +76,10 @@ pub async fn listar_productos(
 pub async fn listar_productos_desactivados(
     Extension(tenant): Extension<Arc<TenantDb>>,
 ) -> Result<Json<Vec<Producto>>, StatusCode> {
-    consultar_productos(&tenant, 0).await.map(Json)
+    consultar_productos(&tenant, 0, None).await.map(Json)
 }
 
-async fn consultar_productos(tenant: &TenantDb, activo: i64) -> Result<Vec<Producto>, StatusCode> {
+async fn consultar_productos(tenant: &TenantDb, activo: i64, solo_ids: Option<&[i64]>) -> Result<Vec<Producto>, StatusCode> {
     let conn = tenant.0.connect().map_err(|e| {
         eprintln!("❌ Error conectando en listar_productos: {}", e);
         StatusCode::INTERNAL_SERVER_ERROR
@@ -61,6 +99,16 @@ async fn consultar_productos(tenant: &TenantDb, activo: i64) -> Result<Vec<Produ
     const SQL_DESDE: &str = " FROM productos p
              LEFT JOIN categorias c ON p.categoria_id = c.id
              WHERE p.activo = ?1";
+    // Solo algunos productos (tras una venta): los ids ya vienen como números.
+    let desde_texto = match solo_ids {
+        Some(ids) if !ids.is_empty() => format!(
+            "{} AND p.id IN ({})",
+            SQL_DESDE,
+            ids.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(",")
+        ),
+        _ => SQL_DESDE.to_string(),
+    };
+    let desde = desde_texto.as_str();
     // Por nombre (siempre) o por código interno si el negocio marcó la casilla
     // en Configuración (migración 0072). La pantalla y los Excel siguen este orden.
     let orden = crate::handlers::configuracion::sql_orden_productos(&conn).await;
@@ -69,14 +117,14 @@ async fn consultar_productos(tenant: &TenantDb, activo: i64) -> Result<Vec<Produ
     let hoy = crate::handlers::carta::hoy_lima();
     let con_carta = format!(
         "{}, p.controla_stock, p.carta_fecha IS NOT NULL, COALESCE(p.agotado, 0){} AND (p.carta_fecha IS NULL OR (?1 = 1 AND p.carta_fecha = ?2)){}",
-        SQL_BASE, SQL_DESDE, orden
+        SQL_BASE, desde, orden
     );
     // IGV por producto/categoría (migración 0012): efectivo, propio del
     // producto y el de su categoría.
     let con_igv = format!(
         "{}, p.controla_stock, p.carta_fecha IS NOT NULL, COALESCE(p.agotado, 0),
             COALESCE(p.afectacion_igv, c.afectacion_igv, 'GRAVADO'), p.afectacion_igv, COALESCE(c.afectacion_igv, 'GRAVADO'){} AND (p.carta_fecha IS NULL OR (?1 = 1 AND p.carta_fecha = ?2)){}",
-        SQL_BASE, SQL_DESDE, orden
+        SQL_BASE, desde, orden
     );
     // Tallas y colores (migración 0017): modelo, talla y color de cada producto.
     let con_modelo = con_igv.replacen(
@@ -93,12 +141,12 @@ async fn consultar_productos(tenant: &TenantDb, activo: i64) -> Result<Vec<Produ
       match conn.query(&con_carta, libsql::params![activo, hoy]).await {
         Ok(rows) => (rows, 2),
         Err(_) => match conn
-            .query(&format!("{}, p.controla_stock{}{}", SQL_BASE, SQL_DESDE, orden), libsql::params![activo])
+            .query(&format!("{}, p.controla_stock{}{}", SQL_BASE, desde, orden), libsql::params![activo])
             .await
         {
             Ok(rows) => (rows, 1),
             Err(_) => (
-                conn.query(&format!("{}{}{}", SQL_BASE, SQL_DESDE, orden), libsql::params![activo])
+                conn.query(&format!("{}{}{}", SQL_BASE, desde, orden), libsql::params![activo])
                     .await
                     .map_err(|e| {
                         eprintln!("❌ Error en el SELECT de listar_productos: {}", e);
