@@ -187,6 +187,9 @@ pub const MODULO_SIN_VUELTO: &str = "SIN_VUELTO";
 /// esperado ni diferencia; solo cuenta, escribe lo que hay y cierra. El
 /// administrador ve el cuadre en el Historial de caja. Solo pantalla.
 pub const MODULO_CIERRE_A_CIEGAS: &str = "CIERRE_A_CIEGAS";
+/// Precio de compra en la lista de Productos: columna "P. compra" al lado del
+/// precio de venta, para todos los usuarios que ven Productos. Solo pantalla.
+pub const MODULO_COSTO_EN_LISTA: &str = "COSTO_EN_LISTA";
 /// Créditos por cliente: pestaña con lo que debe cada cliente (sumando sus
 /// boletas) y su estado de cuenta para cobrarle todo junto. Necesita CREDITO.
 /// Viene encendido en Lavandería; cualquier rubro lo puede encender.
@@ -296,6 +299,7 @@ const MODULOS: &[&str] = &[
     MODULO_COMPRA_EXCEL,
     MODULO_SIN_VUELTO,
     MODULO_CIERRE_A_CIEGAS,
+    MODULO_COSTO_EN_LISTA,
     MODULO_CREDITOS_POR_CLIENTE,
     MODULO_DESCUENTO_VENTA,
     MODULO_CODIGOS_BARRAS,

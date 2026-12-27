@@ -86,6 +86,8 @@ export const MODULO_COMPRA_EXCEL = 'COMPRA_EXCEL';
 export const MODULO_SIN_VUELTO = 'SIN_VUELTO';
 // Cierre a ciegas: el cajero no ve montos de la caja; solo cuenta y cierra.
 export const MODULO_CIERRE_A_CIEGAS = 'CIERRE_A_CIEGAS';
+// Precio de compra en la lista de Productos (columna "P. compra"), para todos los usuarios.
+export const MODULO_COSTO_EN_LISTA = 'COSTO_EN_LISTA';
 // Créditos: lo que debe cada cliente y su estado de cuenta para cobrarle todo junto.
 export const MODULO_CREDITOS_POR_CLIENTE = 'CREDITOS_POR_CLIENTE';
 // Descuento en la venta: en % o en soles, a un producto o al total.
@@ -143,7 +145,7 @@ export function alternarConDependencias(modulos, valor) {
   return necesita && !nuevos.includes(necesita) ? [...nuevos, necesita] : nuevos;
 }
 // Módulos que no dependen del rubro: al cambiar de rubro se conservan.
-export const MODULOS_SIN_RUBRO = [MODULO_GANANCIAS, MODULO_PRECIO_VENTA, MODULO_VENTA_SIN_CONEXION, MODULO_COMPROBANTE_CLASICO, MODULO_LOGO_TICKET, MODULO_IMPRESION_DIRECTA, MODULO_CATALOGO, MODULO_VARIAS_CAJAS, MODULO_INGRESO_RAPIDO, MODULO_COMPRA_PESO, MODULO_COMPRA_EXCEL, MODULO_SIN_VUELTO, MODULO_CIERRE_A_CIEGAS, MODULO_CREDITOS_POR_CLIENTE, MODULO_DESCUENTO_VENTA, MODULO_CODIGOS_BARRAS, MODULO_AJUSTES_KARDEX, MODULO_MAYOR_ELEGIBLE, MODULO_MAYOR_MEZCLADO, MODULO_CARGOS_RAPIDOS, MODULO_AVISOS_PAGO, MODULO_DOLARES, MODULO_ALTO_CONTRASTE, MODULO_VENTA_GRATUITA];
+export const MODULOS_SIN_RUBRO = [MODULO_GANANCIAS, MODULO_PRECIO_VENTA, MODULO_VENTA_SIN_CONEXION, MODULO_COMPROBANTE_CLASICO, MODULO_LOGO_TICKET, MODULO_IMPRESION_DIRECTA, MODULO_CATALOGO, MODULO_VARIAS_CAJAS, MODULO_INGRESO_RAPIDO, MODULO_COMPRA_PESO, MODULO_COMPRA_EXCEL, MODULO_SIN_VUELTO, MODULO_CIERRE_A_CIEGAS, MODULO_COSTO_EN_LISTA, MODULO_CREDITOS_POR_CLIENTE, MODULO_DESCUENTO_VENTA, MODULO_CODIGOS_BARRAS, MODULO_AJUSTES_KARDEX, MODULO_MAYOR_ELEGIBLE, MODULO_MAYOR_MEZCLADO, MODULO_CARGOS_RAPIDOS, MODULO_AVISOS_PAGO, MODULO_DOLARES, MODULO_ALTO_CONTRASTE, MODULO_VENTA_GRATUITA];
 
 // Módulos que ya existen (los nuevos se agregan aquí cuando estén listos).
 export const MODULOS = [
@@ -415,6 +417,12 @@ export const MODULOS = [
     label: 'Cierre de caja a ciegas',
     descripcion:
       'El cajero no ve cuánto vendió ni cuánto debe haber en la caja: al cerrar solo cuenta el efectivo, escribe cuánto tiene y cierra. El administrador ve lo que entregó y la diferencia en el Historial de caja. El administrador ve su propia caja como siempre.',
+  },
+  {
+    valor: MODULO_COSTO_EN_LISTA,
+    label: 'Precio de compra en Productos',
+    descripcion:
+      'En la lista de Productos sale una columna "P. compra" con lo que te costó cada producto, al lado del precio de venta. La ven todos los usuarios que entran a Productos, también el cajero. Si no quieres que un cajero la vea, quítale la pantalla Productos en Configuración → Usuarios → Pantallas.',
   },
   {
     valor: MODULO_CARGOS_RAPIDOS,

@@ -239,6 +239,12 @@ export default function Proveedores({ variantes = false, ganancias = false, pedi
     olvidarError();
   };
 
+  // Nuevo precio de venta escrito en una línea de la compra (se aplica al registrarla).
+  const cambiarVentaItem = (idx, texto) => {
+    const n = parseFloat(texto);
+    setCompraItems((prev) => prev.map((it, i) => (i === idx ? { ...it, precio_venta_nuevo: Number.isFinite(n) && n > 0 ? n : undefined } : it)));
+  };
+
   const limpiarFormNuevoProducto = () => {
     setNuevoProdCodigo('');
     setNuevoProdNombre('');
@@ -488,6 +494,7 @@ export default function Proveedores({ variantes = false, ganancias = false, pedi
         // Dólares: los precios van en US$ y el servidor los pasa a soles.
         ...(enDolares ? { moneda: 'USD', tipo_cambio: tcCompra, fecha_comprobante: compraFechaComprobante } : {}),
       });
+      const itemsGuardados = enDolares ? [] : compraItems;
       setMostrarNuevaCompra(false);
       setCompraProveedorId('');
       setCompraItems([]);
@@ -495,11 +502,14 @@ export default function Proveedores({ variantes = false, ganancias = false, pedi
       // Venta en tabla: con la compra ya guardada, los precios de venta nuevos
       // del Excel (por "Importar productos" -> Actualizar: solo cambia precios).
       // Precios de venta: los del Excel (si traía P1/P2/P3) y los que el dueño cambió en "Subieron de costo".
-      const cambiosVenta = [
+      const cambiosExcel = [
         ...(aplicarPrecios ? preciosNuevos : []),
         ...subidasConCambio(subidasCosto).filter((c) => !(aplicarPrecios && preciosNuevos.some((p) => p.producto_id === c.producto_id))),
       ];
-      if (pedidosExcel && cambiosVenta.length > 0) {
+      // Lo escrito a mano en "P. venta" de cada línea manda sobre lo del Excel.
+      const cambiosMano = cambiosVentaEnLineas(itemsGuardados, productos);
+      const cambiosVenta = [...cambiosExcel.filter((c) => !cambiosMano.some((m) => m.producto_id === c.producto_id)), ...cambiosMano];
+      if (cambiosVenta.length > 0) {
         try {
           const r = await api.productosImportar({
             filas: filasDePrecios(cambiosVenta, productos),
@@ -1269,7 +1279,14 @@ export default function Proveedores({ variantes = false, ganancias = false, pedi
                       </span>
                     )}
                     {/* En una compra en dólares el costo no está en soles: no se compara. */}
-                    {!enDolares && <PrecioVentaEnCompra producto={productos.find((p) => p.id === it.producto_id)} costo={it.precio_compra} />}
+                    {!enDolares && (
+                      <PrecioVentaEnCompra
+                        producto={productos.find((p) => p.id === it.producto_id)}
+                        costo={it.precio_compra}
+                        nuevo={it.precio_venta_nuevo}
+                        onCambiar={(texto) => cambiarVentaItem(idx, texto)}
+                      />
+                    )}
                   </span>
                   {pedidosExcel ? (
                     // Lo cargado desde Excel se revisa aquí mismo: cantidad y costo editables.
@@ -1742,16 +1759,46 @@ const dosDecimales = (n) => Number(n).toFixed(2);
  * cuánto se gana con el costo de esta compra. El costo ya viene por unidad
  * (si se compró por caja, aUnidades lo dividió).
  */
-function PrecioVentaEnCompra({ producto, costo }) {
-  const venta = Number(producto?.precio);
-  if (!(venta > 0)) return null;
+function PrecioVentaEnCompra({ producto, costo, nuevo, onCambiar }) {
+  const actual = Number(producto?.precio);
+  if (!(actual > 0)) return null;
+  const venta = nuevo > 0 ? nuevo : actual;
   const gana = venta - Number(costo);
   const pct = Math.round((gana / venta) * 100);
+  const cambiado = nuevo > 0 && Math.abs(nuevo - actual) >= 0.005;
   return (
     <span className={`prov-precio-venta${gana <= 0 ? ' prov-precio-venta-pierde' : ''}`}>
-      P. venta: S/ {dosDecimales(venta)} c/u · {gana < 0 ? 'pierde' : 'gana'} S/ {dosDecimales(Math.abs(gana))} ({pct} %)
+      P. venta: S/{' '}
+      {/* Se puede cambiar aquí mismo: el precio nuevo se guarda al registrar la compra. */}
+      <input
+        key={`v-${producto.id}-${nuevo ?? ''}`}
+        className="prov-precio-venta-input"
+        type="number"
+        min="0"
+        step="any"
+        inputMode="decimal"
+        aria-label={`Precio de venta de ${producto.nombre}`}
+        defaultValue={dosDecimales(venta)}
+        onBlur={(e) => onCambiar?.(e.target.value)}
+      />{' '}
+      c/u · {gana < 0 ? 'pierde' : 'gana'} S/ {dosDecimales(Math.abs(gana))} ({pct} %)
+      {cambiado && <span className="prov-precio-venta-antes"> · antes S/ {dosDecimales(actual)}</span>}
     </span>
   );
+}
+
+/** Líneas de la compra con un precio de venta distinto al actual, en el formato de filasDePrecios. */
+function cambiosVentaEnLineas(items, productos) {
+  const vistos = new Set();
+  const cambios = [];
+  for (const it of items) {
+    const p = productos.find((x) => x.id === it.producto_id);
+    const actual = Number(p?.precio);
+    if (!p || !(it.precio_venta_nuevo > 0) || Math.abs(it.precio_venta_nuevo - actual) < 0.005 || vistos.has(p.id)) continue;
+    vistos.add(p.id);
+    cambios.push({ producto_id: p.id, antes: { p1: actual }, despues: { p1: it.precio_venta_nuevo } });
+  }
+  return cambios;
 }
 
 /** Al elegir el producto: su precio de venta y, con el precio escrito, cuánto se gana por unidad. */

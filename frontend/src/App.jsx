@@ -108,6 +108,7 @@ import {
   MODULO_COMPRA_EXCEL,
   MODULO_SIN_VUELTO,
   MODULO_CIERRE_A_CIEGAS,
+  MODULO_COSTO_EN_LISTA,
   MODULO_VENTA_GRATUITA,
   MODULO_DESCUENTO_VENTA,
   MODULO_AJUSTES_KARDEX,
@@ -935,6 +936,7 @@ function App() {
             fichaLibro={negocio.modulos.includes(MODULO_FICHA_LIBRO)}
             equivalentes={negocio.modulos.includes(MODULO_EQUIVALENTES)}
             ganancias={negocio.modulos.includes(MODULO_GANANCIAS)}
+            costoEnLista={negocio.modulos.includes(MODULO_COSTO_EN_LISTA)}
             catalogo={negocio.modulos.includes(MODULO_CATALOGO)}
             ingresoRapido={negocio.modulos.includes(MODULO_INGRESO_RAPIDO)}
             verSinPrecio={productosSinPrecio}

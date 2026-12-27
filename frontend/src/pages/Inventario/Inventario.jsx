@@ -157,6 +157,8 @@ export default function Inventario({
   esAdmin = false,
   variantes = false,
   ganancias = false,
+  // Módulo "Precio de compra en Productos": columna P. compra para todos los usuarios.
+  costoEnLista = false,
   verSinPrecio = false,
   onSinPrecioVisto,
   // Módulos "Presentaciones" y "Precio por mayor": su sección en el formulario.
@@ -219,7 +221,8 @@ export default function Inventario({
   const [cargando, setCargando] = useState(true);
 
   const [mostrarForm, setMostrarForm] = useState(false);
-  const verCosto = fichaRepuesto && esAdmin;
+  // Repuestos: solo el administrador. Con el módulo, cualquier usuario que entre a Productos.
+  const verCosto = (fichaRepuesto && esAdmin) || costoEnLista;
   // Repuestos: lo que se usa poco del formulario va tras "Ver más opciones".
   const [masOpciones, setMasOpciones] = useState(false);
   const [editandoId, setEditandoId] = useState(null);
