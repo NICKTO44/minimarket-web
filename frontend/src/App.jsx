@@ -919,7 +919,7 @@ function App() {
               </div>
             </div>
           ) : (
-            <HistorialCaja />
+            <HistorialCaja encargos={negocio.modulos.includes(MODULO_ENCARGOS)} />
           ))}
         {pantallaVisible === 'PRODUCTOS' && (
           <Inventario

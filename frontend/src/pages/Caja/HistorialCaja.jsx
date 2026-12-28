@@ -18,7 +18,9 @@ function ultimoDiaDelMes(anio, mes) {
   return `${anio}-${String(mes + 1).padStart(2, '0')}-${String(ultimo).padStart(2, '0')}`;
 }
 
-export default function HistorialCaja() {
+// encargos: módulo Encargos (pastelería): lo adelantado antes tampoco entra
+// en la caja del día de la entrega, y va en la misma columna que el crédito.
+export default function HistorialCaja({ encargos = false }) {
   const ahora = new Date();
   const [anio, setAnio] = useState(ahora.getFullYear());
   const [mes, setMes] = useState(ahora.getMonth());
@@ -66,8 +68,22 @@ export default function HistorialCaja() {
   const plinDe = (c) => Number(c.ventas_plin) || 0;
   const juntoDe = (c) => Number(c.ventas_yape_plin) || 0;
   const efectivoDe = (c) => Number(c.ventas_efectivo) || 0;
-  const otrosDe = (c) =>
-    Math.max(0, (Number(c.total_ventas) || 0) - efectivoDe(c) - yapeDe(c) - plinDe(c) - juntoDe(c));
+  // Tarjeta y transferencia bancaria de verdad: la transferencia que no fue
+  // por Yape ni por Plin (esas ya tienen su columna).
+  const tarjetaDe = (c) =>
+    (Number(c.ventas_tarjeta) || 0) +
+    Math.max(0, (Number(c.ventas_transferencia) || 0) - yapeDe(c) - plinDe(c) - juntoDe(c));
+  // Lo vendido que no entró como dinero a la caja: las ventas al crédito (y,
+  // con encargos, lo que el cliente ya había adelantado).
+  const creditoDe = (c) =>
+    Math.max(
+      0,
+      (Number(c.total_ventas) || 0) -
+        efectivoDe(c) -
+        (Number(c.ventas_tarjeta) || 0) -
+        Math.max(Number(c.ventas_transferencia) || 0, yapeDe(c) + plinDe(c) + juntoDe(c))
+    );
+  const tituloCredito = encargos ? 'Crédito / adelantos' : 'Crédito';
 
   const cajeros = [...new Set(cajas.map((c) => c.usuario_nombre).filter(Boolean))].sort();
   const cajasVisibles = cajeroFiltro === 'TODOS' ? cajas : cajas.filter((c) => c.usuario_nombre === cajeroFiltro);
@@ -91,13 +107,15 @@ export default function HistorialCaja() {
       yape: suyas.reduce((s, c) => s + yapeDe(c), 0),
       plin: suyas.reduce((s, c) => s + plinDe(c), 0),
       junto: suyas.reduce((s, c) => s + juntoDe(c), 0),
-      otros: suyas.reduce((s, c) => s + otrosDe(c), 0),
+      tarjeta: suyas.reduce((s, c) => s + tarjetaDe(c), 0),
+      credito: suyas.reduce((s, c) => s + creditoDe(c), 0),
       diferencia: cerradas.reduce((s, c) => s + (Number(c.diferencia) || 0), 0),
       conDiferencia: cerradas.filter((c) => Math.abs(Number(c.diferencia) || 0) >= 0.01).length,
     };
   });
   const hayJunto = cajasVisibles.some((c) => juntoDe(c) > 0.004);
-  const hayOtros = cajasVisibles.some((c) => otrosDe(c) > 0.004);
+  const hayTarjeta = cajasVisibles.some((c) => tarjetaDe(c) > 0.004);
+  const hayCredito = cajasVisibles.some((c) => creditoDe(c) > 0.004);
   const soles = (n) => `S/ ${(Number(n) || 0).toFixed(2)}`;
 
   const estadoDiferencia = (dif) => {
@@ -165,7 +183,8 @@ export default function HistorialCaja() {
                   <th data-metodo="YAPE">Yape</th>
                   <th data-metodo="PLIN">Plin</th>
                   {porCajero.some((r) => r.junto > 0.004) && <th>Yape/Plin</th>}
-                  {porCajero.some((r) => r.otros > 0.004) && <th>Tarjeta / Transf.</th>}
+                  {porCajero.some((r) => r.tarjeta > 0.004) && <th>Tarjeta / Transf.</th>}
+                  {porCajero.some((r) => r.credito > 0.004) && <th>{tituloCredito}</th>}
                   <th>Diferencias</th>
                 </tr>
               </thead>
@@ -188,7 +207,8 @@ export default function HistorialCaja() {
                     <td data-metodo="YAPE">{soles(r.yape)}</td>
                     <td data-metodo="PLIN">{soles(r.plin)}</td>
                     {porCajero.some((x) => x.junto > 0.004) && <td>{soles(r.junto)}</td>}
-                    {porCajero.some((x) => x.otros > 0.004) && <td>{soles(r.otros)}</td>}
+                    {porCajero.some((x) => x.tarjeta > 0.004) && <td>{soles(r.tarjeta)}</td>}
+                    {porCajero.some((x) => x.credito > 0.004) && <td>{soles(r.credito)}</td>}
                     <td>
                       <span className={`hcaja-diferencia hcaja-diferencia-${estadoDiferencia(r.turnos - r.abiertas > 0 ? r.diferencia : null)}`}>
                         {r.turnos - r.abiertas > 0 ? textoDiferencia(r.diferencia) : '—'}
@@ -225,7 +245,8 @@ export default function HistorialCaja() {
                 <th data-metodo="YAPE">Yape</th>
                 <th data-metodo="PLIN">Plin</th>
                 {hayJunto && <th>Yape/Plin</th>}
-                {hayOtros && <th>Tarjeta / Transf.</th>}
+                {hayTarjeta && <th>Tarjeta / Transf.</th>}
+                {hayCredito && <th title="Vendido sin cobrar en este turno: no está en la caja">{tituloCredito}</th>}
                 <th>Entregó</th>
                 <th>Diferencia</th>
                 <th>Estado</th>
@@ -256,7 +277,8 @@ export default function HistorialCaja() {
                   <td data-metodo="YAPE">{soles(yapeDe(c))}</td>
                   <td data-metodo="PLIN">{soles(plinDe(c))}</td>
                   {hayJunto && <td>{soles(juntoDe(c))}</td>}
-                  {hayOtros && <td>{soles(otrosDe(c))}</td>}
+                  {hayTarjeta && <td>{soles(tarjetaDe(c))}</td>}
+                  {hayCredito && <td>{soles(creditoDe(c))}</td>}
                   {/* Efectivo que la cajera contó y entregó al cerrar; debajo, sin el monto inicial. */}
                   <td>
                     {c.monto_contado !== null && c.monto_contado !== undefined ? (
@@ -293,7 +315,7 @@ export default function HistorialCaja() {
               ))}
               {cajasVisibles.length === 0 && (
                 <tr>
-                  <td colSpan={11 + (hayJunto ? 1 : 0) + (hayOtros ? 1 : 0)} className="hcaja-sin-resultados">
+                  <td colSpan={11 + (hayJunto ? 1 : 0) + (hayTarjeta ? 1 : 0) + (hayCredito ? 1 : 0)} className="hcaja-sin-resultados">
                     {cajeroFiltro === 'TODOS'
                       ? `No hubo ninguna caja abierta en ${MESES[mes]} ${anio}.`
                       : `${cajeroFiltro} no abrió caja en ${MESES[mes]} ${anio}.`}
